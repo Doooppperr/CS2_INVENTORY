@@ -1,0 +1,183 @@
+#inventoryAnalysis .an-overflow {
+  max-width: 100%;
+  max-height: 72vh;
+  overflow: auto;
+  scroll-padding-top: 56px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--an-line) transparent;
+  isolation: isolate;
+}
+#inventoryAnalysis .an-overflow table {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+  font-size: 14px;
+  color: var(--an-text);
+  font-variant-numeric: tabular-nums;
+}
+#inventoryAnalysis .an-overflow :is(th, td) {
+  text-align: right;
+  width: auto;
+  padding: 12px;
+  vertical-align: middle;
+  border: none;
+  background: transparent;
+  color: var(--an-text);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+#inventoryAnalysis .an-overflow thead th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 52px;
+  padding-block: 4px;
+  color: var(--an-muted);
+  font-weight: 500;
+  background: var(--an-surface);
+  border-bottom: 1px solid var(--an-line);
+}
+#inventoryAnalysis .an-overflow th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  width: 28%;
+  min-width: 208px;
+  max-width: 320px;
+  padding-left: 8px;
+  background: var(--an-surface);
+}
+#inventoryAnalysis .an-overflow tbody th {
+  height: 60px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#inventoryAnalysis .an-overflow thead th:first-child { z-index: 3; }
+#inventoryAnalysis .an-overflow tbody tr { background: transparent; }
+#inventoryAnalysis .an-overflow tbody tr:is(:hover, :focus-within) :is(th, td) {
+  background: var(--an-hover);
+}
+#inventoryAnalysis .an-overflow .an-name {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+#inventoryAnalysis .an-overflow .an-order { font-weight: 400; color: var(--an-muted); }
+#inventoryAnalysis .an-overflow .an-pinned-title { padding-left: 44px; }
+#inventoryAnalysis .an-scroll-keys { display: none; }
+#inventoryAnalysis .an-overflow a { display: inline-block; overflow-wrap: anywhere; }
+#inventoryAnalysis .an-overflow a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+#inventoryAnalysis .an-overflow .an-sort {
+  position: relative;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: end;
+  padding-left: 24px;
+  font-weight: 500;
+}
+#inventoryAnalysis .an-sort .ui-icon { position: absolute; left: 0; opacity: 0; }
+#inventoryAnalysis th[aria-sort] .an-sort { color: var(--an-text); font-weight: 600; }
+#inventoryAnalysis th[aria-sort] .ui-icon,
+#inventoryAnalysis .an-sort:is(:hover, :focus-visible) .ui-icon { opacity: 1; }
+#inventoryAnalysis .an-overflow .an-number {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  font-weight: 500;
+  min-width: 40px;
+  min-height: 44px;
+  text-align: right;
+}
+#inventoryAnalysis .an-overflow .an-number:hover { text-decoration: underline; text-underline-offset: 4px; }
+#inventoryAnalysis .an-number span { color: var(--an-muted); font-weight: 400; }
+#inventoryAnalysis .an-overflow.an-matrix td { padding: 8px; }
+#inventoryAnalysis .an-matrix .an-emphasis { font-size: 16px; }
+#inventoryAnalysis .an-overflow.an-matrix th { padding-inline: 8px; }
+#inventoryAnalysis .an-matrix th:first-child { min-width: 224px; width: 24%; }
+#inventoryAnalysis .an-matrix td:nth-last-child(3) .an-number { font-weight: 600; color: var(--an-accent); }
+#inventoryAnalysis .an-positions :is(td, th):last-child { text-align: left; padding-left: 28px; }
+#inventoryAnalysis .an-top-five {
+  min-width: 224px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(100px, 1fr));
+  gap: 8px 24px;
+  max-width: 372px;
+}
+#inventoryAnalysis .an-top-five > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#inventoryAnalysis .an-top-five a { max-width: 136px; overflow: hidden; text-overflow: ellipsis; }
+#inventoryAnalysis .an-top-five b { font-weight: 500; }
+#inventoryAnalysis .an-overflow.an-compact { max-height: none; }
+#inventoryAnalysis .an-overflow.an-compact :is(th, td) { padding: 8px; height: 44px; }
+#inventoryAnalysis .an-overflow.an-compact th:first-child { width: auto; min-width: 152px; }
+#inventoryAnalysis .an-overflow.an-compact td { width: 72px; }
+#inventoryAnalysis .an-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  color: var(--an-muted);
+}
+#inventoryAnalysis .an-pager a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+#inventoryAnalysis .an-pager a[aria-current] {
+  background: var(--an-control);
+  color: var(--an-text);
+  font-weight: 600;
+}
+#inventoryAnalysis .an-pager a[aria-disabled] { opacity: .4; }
+@media (max-width: 760px) {
+  #inventoryAnalysis .an-overflow { scroll-padding-left: 148px; }
+  #inventoryAnalysis .an-overflow :is(th, td) { padding-inline: 8px; }
+  #inventoryAnalysis .an-overflow.an-positions :is(td, th):last-child { padding-left: 12px; }
+  #inventoryAnalysis .an-overflow th:first-child,
+  #inventoryAnalysis .an-overflow.an-compact th:first-child {
+    width: 40vw;
+    min-width: min(144px, 40vw);
+    max-width: 160px;
+    padding-left: 4px;
+  }
+  #inventoryAnalysis .an-overflow .an-name { display: block; }
+  #inventoryAnalysis .an-overflow .an-order { display: none; }
+  #inventoryAnalysis .an-overflow .an-pinned-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 0;
+    gap: 4px;
+  }
+  #inventoryAnalysis .an-scroll-keys { display: inline-flex; }
+  #inventoryAnalysis .an-scroll-keys button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 40px;
+    color: var(--an-accent);
+  }
+  #inventoryAnalysis .an-scroll-keys button:disabled {
+    color: var(--an-muted);
+    opacity: .32;
+    cursor: default;
+  }
+  #inventoryAnalysis .an-overflow.an-matrix .an-emphasis { font-size: 14px; }
+  #inventoryAnalysis .an-overflow .an-top-five { grid-template-columns: 1fr; min-width: 144px; }
+  #inventoryAnalysis .an-pager { gap: 4px; }
+  #inventoryAnalysis .an-pager a { min-width: 32px; padding-inline: 4px; }
+}

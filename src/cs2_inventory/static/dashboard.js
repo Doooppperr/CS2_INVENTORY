@@ -54,7 +54,12 @@
     if(!response.ok)throw new Error(data.error||`请求失败 ${response.status}`);
     return data;
   }
-  function parameters(){const values=new URLSearchParams(new FormData($('filters')));values.set('page',String(page));return values;}
+  function withCustomer(values){
+    const customer=new URLSearchParams(location.search).get('user_id');
+    if(diagnostics && customer)values.set('user_id',customer);
+    return values;
+  }
+  function parameters(){const values=new URLSearchParams(new FormData($('filters')));values.set('page',String(page));return withCustomer(values);}
   function syncUrl(){
     const day=$('date');$('dayBack').disabled=!day.value||day.value<=day.min;$('dayForward').disabled=!day.value||day.value>=day.max;
     window.ProtectedFeed.syncSlot();
@@ -63,13 +68,14 @@
     if(following)values.delete('date');
     window.ProtectedFeed.urlFields(values);
     if($('dailyDetails').open)values.set('details','1');
+    values.set('a_view','daily');
     history.replaceState(null,'',`?${values}`);
   }
   async function loadOverview(){
     overviewRequest?.abort();
     const {signal}=overviewRequest=new AbortController();
     const query=new URLSearchParams({date:$('date').value,scope:$('scope').value,days:$('overviewDays').value});
-    shownOverview=null;$('error').textContent='';$('overviewRetry').hidden=true;
+    withCustomer(query);shownOverview=null;$('error').textContent='';$('overviewRetry').hidden=true;
     $('overviewScopeCaption').textContent=$('scope').value==='all'?'全平台监控':'我的全部监控';window.InventoryOverview.clear();
     try {
       const data=await get(`${root.dataset.overview}?${query}`,{signal});
@@ -102,7 +108,7 @@
     lastCheck=Date.now();checking=true;
     const scope=$('scope').value;
     try{
-      const current=await get(`${root.dataset.revision}?scope=${encodeURIComponent(scope)}`);
+      const current=await get(`${root.dataset.revision}?${withCustomer(new URLSearchParams({scope}))}`);
       if(following && scope===$('scope').value && current.revision!==window.ProtectedFeed.revision)await readLatest(true);
     }catch{/* 后台检查失败保留当前结果；可以手动刷新。 */}
     finally{checking=false;}
@@ -161,11 +167,6 @@
     if(!isDaily)dest.tabIndex=-1;
     dest.focus({preventScroll:true});dest.scrollIntoView({block:'start',behavior:'instant'});
   }
-  document.querySelector('.dashboard-jumps').addEventListener('click',event=>{
-    const link=event.target.closest('a');
-    if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-    event.preventDefault();jump(link.hash.slice(1));
-  });
   $('trendOpenDay').onclick=()=>{
     const day=$('trendOpenDay').dataset.date,changed=day!==$('date').value;
     if(changed){$('date').value=day;$('date').dispatchEvent(new Event('change'));}

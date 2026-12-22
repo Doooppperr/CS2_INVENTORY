@@ -472,7 +472,7 @@ class ApiInventoryTests(unittest.TestCase):
             target_id=self.target.id,
             steamid=self.target.steamid,
             status="running",
-            kind="manual",
+            kind="daily",
         )
         db.session.add(job)
         db.session.commit()

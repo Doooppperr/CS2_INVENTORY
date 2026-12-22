@@ -1,0 +1,11 @@
+[Unit]
+Description=Check due administrator-only CS2 inventory scans every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=false
+Unit=cs2-inventory-extra-scan.service
+
+[Install]
+WantedBy=timers.target

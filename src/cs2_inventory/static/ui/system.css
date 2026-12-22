@@ -1,0 +1,282 @@
+/* The old workspace stylesheet uses an important title size on every page. */
+#app:has(:is(#queryView, #queryHistoryView):not(.hidden),
+         #adminView:not(.hidden) :is(#adminUsersPage, #adminOverviewPage):not(.hidden)) > #workspaceTitle.page-heading {
+  font: 600 18px/1.5 var(--ui-font) !important;
+  margin: 0 0 24px !important;
+}
+
+/* Scheduled scans. The server controls which diagnostics are available. */
+#adminStatus { display: block; min-width: 0; }
+#adminStatus .ops-batch {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#adminStatus :is(.ops-feedback, .ops-heading, .ops-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+#adminStatus .ops-heading { justify-content: flex-start; }
+#adminStatus #batchHeading { font-size: 18px; margin: 0; }
+#adminStatus #batchState {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--muted);
+}
+#adminStatus #batchState:is([data-state=failed], [data-state=completed_with_errors], [data-state=running]),
+#adminStatus :is(.has-failures dd, #batchUnfinished, #quotaState) { color: var(--accent); }
+#adminStatus .ops-times { margin: 8px 0 0; font-size: 14px; line-height: 1.5; }
+#adminStatus #batchTotals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 28px 0 16px;
+  gap: 20px;
+}
+#adminStatus #batchTotals > div { gap: 8px; padding: 0; border: 0; }
+#adminStatus dt { font-size: 14px; line-height: 1.5; color: var(--muted); }
+#adminStatus dd { margin: 0; font-weight: 500; font-size: 14px; line-height: 1.5; }
+#adminStatus #batchTotals dd { font-size: 18px; font-weight: 600; }
+#adminStatus .ops-actions { margin: 8px 0 24px; }
+#adminStatus .ops-actions a { min-height: 44px; font-weight: 500; }
+#adminStatus #batchFailures { background: var(--accent-wash); color: var(--accent); padding: 8px 16px; border-radius: 12px; }
+#adminStatus :is(.ops-service, #overviewMetrics) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+#adminStatus :is(.ops-service, #overviewMetrics) > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 24px;
+  align-items: baseline;
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--row-border);
+  color: var(--text);
+}
+#adminStatus .ops-service a { display: inline; font-weight: 500; }
+#adminStatus #overviewDiagnostics { border: 0; background: transparent; padding: 0; margin-top: 16px; }
+#adminStatus #overviewDiagnostics summary { padding: 12px 0; font-size: 16px; font-weight: 500; color: var(--text); }
+#adminStatus #quotaState { font-size: 14px; }
+#adminStatus #overviewMetrics dd { font-weight: 400; }
+@media (max-width: 680px) {
+  #adminStatus #batchTotals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+  #adminStatus #batchTotals > div { gap: 4px; }
+  #adminStatus .ops-actions { gap: 4px 16px; margin-bottom: 16px; }
+  #adminStatus :is(.ops-service, #overviewMetrics) > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+
+/* Customer account and renewal code tasks. */
+#adminUsersPage { gap: 24px; }
+#adminUsersPage .admin-user-tasks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 4px;
+}
+#adminUsersPage .admin-user-tasks button.ghost { border: 0; color: var(--muted); background: transparent; }
+#adminUsersPage .admin-user-tasks button:is([aria-pressed=true], :hover) { color: var(--text); background: var(--panel2); }
+#adminUsersPage .admin-section {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+/* The active task is already announced by the main heading and task switch. */
+#adminUsersPage .admin-section > h3,
+#queryHistoryList #queryHistoryHeading:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: -1px;
+}
+#adminUsersPage :is(.account-form, .code-form) {
+  display: grid;
+  align-items: end;
+  gap: 20px 16px;
+  max-width: 760px;
+  margin: 0;
+}
+#adminUsersPage .account-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#adminUsersPage .code-form { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+#adminUsersPage :is(.account-form, .code-form) > div { min-width: 0; }
+#adminUsersPage .account-form > div:has(#newPassword) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 8px;
+}
+#adminUsersPage .account-form label[for=newPassword] { grid-column: 1 / -1; }
+#adminUsersPage #showInitialPassword { padding-inline: 8px; margin: 0; background: transparent; color: var(--accent); }
+#adminUsersPage #createUser { justify-self: start; margin-top: 4px; }
+#adminUsersPage :is(.admin-target-form, .code-filters, .admin-issued) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+#adminUsersPage .admin-target-form label { margin: 0; flex: none; }
+#adminUsersPage #adminUserSearch { flex: 1 1 200px; max-width: 360px; height: auto; }
+#adminUsersPage #adminUserForm .user-state-filter { gap: 12px; flex-wrap: wrap; margin-left: auto; }
+#adminUsersPage #adminUserState { width: auto; }
+#adminUsersPage .code-filters { align-items: end; }
+#adminUsersPage .code-filters label { display: grid; gap: 8px; margin: 0; min-width: 0; }
+#adminUsersPage .code-history { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--row-border); }
+#adminUsersPage #codeHistoryTitle { margin: 0 0 20px; font-size: 16px; font-weight: 500; }
+#adminUsersPage .admin-issued { margin: 24px 0 0; padding: 16px; border: 0; border-radius: 12px; background: var(--accent-wash); }
+#adminUsersPage .admin-issued code { font: 500 16px/1.5 var(--ui-font); user-select: all; min-width: 0; }
+#adminUsersPage #copyCreatedCode { background: var(--panel); }
+#adminUsersPage #codeActionStatus { font-size: 14px; color: var(--accent); }
+:is(#adminUsersPage, #queryHistoryList) .admin-table-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 0;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+:is(#adminUsersPage, #queryHistoryList) .admin-table-status { margin: 0; font-size: 14px; color: var(--muted); }
+#adminUsersPage .table-wrap { min-width: 0; overflow: visible; }
+#adminView #adminUsersPage .data-table { width: 100%; min-width: 0; table-layout: fixed; }
+#adminView #adminUsersPage .data-table :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  font-size: 14px;
+  padding: 16px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--row-border);
+  overflow-wrap: anywhere;
+}
+#adminView #adminUsersPage .data-table th { color: var(--muted); font-weight: 400; padding-block: 12px; }
+#adminView #adminUsersPage .data-table :is(th, td):first-child { padding-left: 0; }
+#adminView #adminUsersPage .data-table :is(th, td):last-child { padding-right: 0; }
+#adminUsersPage #users th:nth-child(3) { width: 30%; }
+#adminUsersPage #activationCodes th:first-child { width: 21%; }
+#adminUsersPage #activationCodes th:nth-child(5) { width: 26%; }
+#adminUsersPage .customer-directory small { display: block; margin-top: 4px; }
+#adminUsersPage :is(.entitlement-tag, .customer-monitors) { font-weight: 500; }
+#adminUsersPage .customer-directory summary { width: fit-content; min-height: 44px; }
+#adminUsersPage .customer-directory :is(.customer-monitors, .limit-summary) { display: inline; }
+#adminUsersPage .customer-limit-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+#adminUsersPage .customer-limit-form label { grid-column: 1 / -1; margin: 0; }
+#adminUsersPage .customer-limit-form button { padding-inline: 12px; }
+#adminUsersPage .limit-result { font-size: 14px; }
+#adminUsersPage .customer-tools .actions { display: flex; gap: 8px; margin: 4px 0; }
+#adminUsersPage .customer-tools .user-delete { background: transparent; color: var(--accent); }
+#adminUsersPage .code-status { padding: 0; border: 0; background: transparent; color: var(--text); }
+#adminUsersPage .code-status.unused { color: var(--accent); font-weight: 500; }
+#adminUsersPage #activationCodes .code-revoke { min-height: 44px; }
+@media (max-width: 760px) {
+  #adminUsersPage .admin-user-tasks button { flex: 1 1 auto; padding-inline: 8px; }
+  #adminUsersPage .account-form { grid-template-columns: minmax(0, 1fr); }
+  #adminUsersPage .code-form, #adminUsersPage .code-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  #adminUsersPage :is(#createCode, #createUser) { grid-column: 1 / -1; justify-self: stretch; }
+  #adminUsersPage #adminUserForm .user-state-filter { width: 100%; margin-left: 0; }
+  #adminUsersPage #adminUserState { flex: 1 1 auto; }
+  #adminUsersPage #adminUserSearch { flex-basis: 100%; max-width: none; }
+  #adminView #adminUsersPage .data-table tbody { gap: 0; }
+  #adminView #adminUsersPage .data-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 20px 0;
+    border: 0;
+    border-top: 1px solid var(--row-border);
+    border-radius: 0;
+    overflow: visible;
+  }
+  #adminView #adminUsersPage .data-table td { border: 0; padding: 0; font-size: 14px; }
+  #adminView #adminUsersPage .data-table td:first-child { font-size: 16px; }
+  #adminView #adminUsersPage .admin-field-label { font-size: 14px; font-weight: 400; margin: 0 0 4px; }
+  #adminView #adminUsersPage .customer-tools .actions button { min-height: 44px; }
+}
+@media (max-width: 440px) {
+  #adminUsersPage .code-form, #adminUsersPage .code-filters { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Instant queries and history use the same item rows as inventory detail. */
+#queryView #instantQueryForm { margin: 0; max-width: 880px; }
+#queryView .instant-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
+#queryView #instantQueryHeading { margin: 0; font-size: 16px; font-weight: 500; }
+#queryView #instantQueryHeading label { display: block; font: inherit; margin: 0; }
+#queryView #adminSteamid {
+  width: 100%;
+  padding: 16px;
+  resize: vertical;
+  font-size: 16px;
+  color: var(--text);
+  line-height: 1.5;
+}
+#queryView #adminSteamid[aria-invalid=true] { border-color: var(--accent); }
+#queryView :is(#instantHelp, #queryEstimate, #instantStatus) { margin: 12px 0; }
+#queryView #instantProblems { margin: 12px 0; padding: 8px 16px; color: var(--text); background: var(--accent-wash); border: 0; border-radius: 12px; }
+#queryView .instant-problems button.instant-row-fix {
+  display: block;
+  min-height: 44px;
+  padding: 8px 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+}
+#queryView #instantPreview { margin: 0; }
+#queryView #instantPreviewList { margin: 4px 0 12px; padding-left: 28px; }
+#queryView #instantPreviewList li { padding: 4px 0; }
+#queryView #instantPreviewList small { margin-left: 12px; }
+#queryView .instant-submit { margin-top: 16px; }
+#queryView #instantResults { margin-top: 36px; padding-top: 0; border: 0; }
+#queryView #instantResultsTitle { margin: 0 0 8px; }
+#queryView #adminQueryResult { grid-template-columns: minmax(0, 1fr); gap: 0; max-height: none; overflow: visible; }
+:is(#queryView, #queryHistoryView) .query-result {
+  min-width: 0;
+  margin: 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--row-border);
+  border-radius: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#queryView .query-result h4 { font-size: 16px; font-weight: 500; }
+#queryView .query-result p { margin: 8px 0; }
+#queryView .query-result p:empty { display: none; }
+#queryView .instant-result-actions { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; }
+#queryView .instant-result-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+#queryHistoryList .admin-table-feedback { margin-top: 0; }
+#queryHistoryRows .history-row > div { flex: 1; display: grid; align-items: center; gap: 4px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(96px, .5fr); }
+#queryHistoryRows .history-row b { font-size: 16px; }
+#queryHistoryRows .history-row small { color: var(--text); }
+#queryHistoryRows .query-history-open { padding: 0 8px; min-height: 44px; }
+#queryRecordPanel :is(#queryRecordTitle, #queryRecordMeta, #queryRecordStatus) { margin: 8px 0; }
+#queryRecordPanel #queryRecordBody { margin-top: 24px; padding-top: 12px; }
+@media (max-width: 840px) {
+  #queryHistoryRows .history-row > div { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  #queryView #adminQuery { width: 100%; }
+  #queryView .instant-heading { align-items: baseline; }
+  #queryView #instantQueryHeading { flex: 1 1 160px; }
+}

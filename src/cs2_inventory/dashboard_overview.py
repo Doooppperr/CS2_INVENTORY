@@ -35,10 +35,11 @@ def overview_data(user, args):
     if days not in {3, 7} or not today - timedelta(days=7) <= end <= today:
         raise ValueError("支持近 3 日或近 7 日，结束日期须在保留范围内")
     scope = dashboard_scope(user, args)
+    owner_id = int(args.get("user_id", user.id))
     state = entitlement_state(user)
     if state == "expired":
         raise PermissionError("账号已过期")
-    subscriptions = {sub.target_id: sub for sub in Subscription.query.filter_by(user_id=user.id)}
+    subscriptions = {sub.target_id: sub for sub in Subscription.query.filter_by(user_id=owner_id)}
     targets = SteamTarget.query
     if scope == "mine":
         targets = targets.filter(SteamTarget.id.in_(subscriptions))

@@ -1,0 +1,178 @@
+/* 单层仓库列表；用相同的列宽呈现两种权限下的库存与黄锁。 */
+#adminView:has(#adminTargetsPage:not(.hidden)),
+#adminTargetsPage, #monitorView {
+  min-width:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none;
+}
+#adminView:has(#adminTargetsPage:not(.hidden)) .admin-layout {display:block; min-width:0}
+:is(#monitorView, #adminTargetsPage) .warehouse-search,
+#monitorView #subscriptionTools {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0 0 24px;
+}
+#monitorView #subscriptionTools.hidden {display:none}
+:is(#monitorView, #adminTargetsPage) .warehouse-search :is(input, select, button),
+#monitorView #subscriptionTools :is(input,button),
+#adminTargetsPage :is(.warehouse-bulk,.warehouse-info,.pager) button,
+dialog.warehouse-dialog :is(input:not([type=checkbox]), select, button) {
+  box-sizing:border-box; min-height:44px; margin:0; padding:8px 16px;
+  border:0; border-radius:12px; box-shadow:none; transform:none; min-width:0; max-width:100%;
+  font:400 14px/1.5 var(--ui-font); color:var(--text); background:var(--input);
+}
+:is(#monitorView,#adminTargetsPage) .warehouse-search input,
+#monitorView #subscriptionTools input {flex:1 1 240px; min-width:0; width:auto; max-width:none}
+:is(#monitorView,#adminTargetsPage) .warehouse-search select {flex:0 1 auto; width:auto; max-width:216px}
+:is(#monitorView,#adminTargetsPage) .warehouse-search button:not(.ghost),
+#monitorView #subscriptionTools button:not(.ghost),
+dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--text); font-weight:500}
+.warehouse-dialog button {cursor:pointer}
+.warehouse-dialog button:disabled {opacity:.48; cursor:not-allowed}
+:is(#monitorView,#adminTargetsPage) .warehouse-info {
+  display:flex; align-items:center; gap:8px 24px; flex-wrap:wrap; color:var(--muted);
+  font:400 14px/1.5 var(--ui-font); margin:0 0 16px;
+}
+.warehouse-info #adminTargetStatus {margin:0}
+.warehouse-info :is(strong,b) {font-weight:500; color:var(--text)}
+.warehouse-bulk {display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px}
+:is(#monitorList,#adminTargets).warehouse-list {display:block; min-width:0; container-type:inline-size}
+.warehouse-list {
+  --warehouse-grid:24px minmax(172px,2fr) repeat(2,minmax(104px,1fr)) repeat(2,minmax(68px,.72fr)) 88px;
+}
+.warehouse-list.has-plans {
+  --warehouse-grid:24px minmax(172px,2fr) repeat(2,minmax(104px,1fr)) repeat(2,minmax(68px,.72fr)) minmax(132px,1.2fr) 88px;
+}
+.warehouse-columns {display:grid; grid-template-columns:var(--warehouse-grid); gap:4px 16px; align-items:start}
+.warehouse-head {align-items:center; padding:12px 0; color:var(--muted); font-size:14px}
+.warehouse-head .warehouse-locked {display:flex; gap:4px; align-items:center}
+.warehouse-row {
+  margin:0; padding:24px 0; border:0; border-top:1px solid var(--row-border); overflow-wrap:anywhere;
+  text-align:start; font:400 14px/1.5 var(--ui-font); color:var(--text);
+}
+.warehouse-row > * {min-width:0}
+.warehouse-row.is-selected {background:var(--panel2)}
+.warehouse-columns input[type=checkbox], .warehouse-dialog input[type=checkbox] {
+  display:inline-block; box-sizing:border-box; min-height:0; padding:0; width:16px; height:16px;
+  margin:4px; cursor:pointer; accent-color:var(--accent); align-self:start;
+}
+.warehouse-row .target-identity {display:block}
+.warehouse-row h4 {margin:0 0 4px; display:flex; align-items:start; gap:4px; min-width:0}
+.warehouse-row h4 .ui-icon {color:var(--accent)}
+:is(#adminTargets,#monitorList) .warehouse-row h4 a {
+  display:inline; min-width:0; min-height:0; padding:0; border:0; text-decoration:none; text-align:start;
+  color:var(--text); font:500 16px/1.5 var(--ui-font); background:none; overflow-wrap:anywhere;
+}
+:is(#adminTargets,#monitorList) .warehouse-row h4 a:is(:hover,:focus-visible) {color:var(--accent); text-decoration:underline}
+.warehouse-row :is(.target-steamid,.warehouse-attributes,.target-sorted-time,.target-subs,.target-match,time,.target-aliases summary),
+.warehouse-row .warehouse-count time.meta, .warehouse-row-meta {
+  font:400 14px/1.5 var(--ui-font); color:var(--muted);
+}
+.warehouse-row .warehouse-attributes {margin-top:4px; color:var(--text)}
+.warehouse-row-meta {grid-column:2/-1; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 20px}
+.warehouse-row-meta :is(.target-aliases,.target-subs,.card-round), .warehouse-row-meta .target-aliases summary {
+  min-height:0; margin:0; padding:0; line-height:1.5; background:none; border:0; cursor:pointer;
+}
+.warehouse-row-meta .target-subs {cursor:default}
+.warehouse-row-meta .target-aliases :is(dl,dd) {margin:0}
+.warehouse-row-meta .target-aliases dl>div {
+  display:flex; gap:8px 24px; flex-wrap:wrap; padding:8px 0 0; border:0; font-size:14px;
+}
+.warehouse-row-meta .target-aliases summary:hover {color:var(--text)}
+.warehouse-count {display:grid; gap:4px; justify-content:start}
+.warehouse-row :is(.warehouse-count,.growth-window)>span {display:none}
+.warehouse-count strong, :is(#monitorList,#adminTargets) .warehouse-row .growth-window b {
+  color:var(--text); font:500 16px/1.5 var(--ui-font);
+}
+.warehouse-count.warehouse-locked strong {color:var(--accent)}
+:is(#monitorList,#adminTargets) .warehouse-row :is(.warehouse-tools button, .growth-window, .warehouse-schedule button) {
+  margin:0; padding:0; border:0; border-radius:8px; box-shadow:none; font:500 14px/1.5 var(--ui-font);
+  color:var(--text); text-align:start; cursor:pointer; min-height:24px; background:none;
+}
+:is(#monitorList,#adminTargets) .warehouse-row .growth-window {display:grid; gap:4px; align-content:start; min-height:44px}
+:is(#monitorList,#adminTargets) .warehouse-row .growth-window:is([aria-expanded=true],:hover) b {color:var(--accent); text-decoration:underline; text-underline-offset:4px}
+:is(#monitorList,#adminTargets) .warehouse-tools {display:flex; gap:4px; justify-content:end; align-items:center}
+:is(#monitorList,#adminTargets) .warehouse-tools button {
+  display:inline-grid; place-items:center; min-height:40px; width:40px; flex:0 0 40px; text-align:center; color:var(--muted);
+}
+:is(#monitorList,#adminTargets) .warehouse-tools button:hover {color:var(--text); background:var(--hover)}
+@media(hover:hover) and (pointer:fine) {
+  .warehouse-row .warehouse-tools {opacity:0; transition:opacity .12s ease}
+  .warehouse-row:is(:hover,:focus-within,.is-selected) .warehouse-tools {opacity:1}
+}
+.warehouse-schedule {display:grid; gap:4px; color:var(--muted); justify-content:start}
+:is(#monitorList,#adminTargets) .warehouse-schedule [data-action=results] {color:var(--muted); font-weight:400}
+:is(#monitorList,#adminTargets) .warehouse-schedule button:hover {color:var(--accent); text-decoration:underline}
+.warehouse-row .target-growth-detail {grid-column:2/-1; padding:16px 0 0; border:0; font-size:14px}
+.warehouse-row .target-growth-detail :is(p,ul) {margin:0}
+.warehouse-row .target-growth-detail ul {padding:0; list-style:none; max-width:760px}
+.warehouse-row .target-growth-detail li {display:flex; justify-content:space-between; align-items:center; gap:12px; border:0}
+.warehouse-row .target-growth-detail li a {min-height:40px; align-content:center; color:var(--text); font-weight:500; text-decoration:none}
+.warehouse-row .target-growth-detail li a:hover {color:var(--accent)}
+.warehouse-row .target-growth-detail li b {white-space:nowrap; color:var(--accent)}
+.warehouse-row .target-growth-detail .target-period {display:flex; flex-wrap:wrap; margin-top:12px; gap:4px 20px; font-size:14px; color:var(--muted)}
+.warehouse-row .target-growth-detail button {margin:8px 0}
+#adminTargetsPage .pager, #monitorView .pager {display:flex; align-items:center; justify-content:center; gap:16px; margin-top:24px}
+#adminTargetScope {display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px}
+#adminTargetScope .scope-chip {display:inline-flex; gap:12px; align-items:center; font-size:14px; overflow-wrap:anywhere}
+#adminTargetScope .scope-chip a {color:var(--accent); padding:8px 0; font-weight:500}
+#detailView .detail-actions:has([data-extra-history]) {display:flex; flex-wrap:wrap; align-items:center; justify-content:start; gap:8px}
+#detailView .detail-actions:has([data-extra-history]) #backDetail {margin-right:auto}
+
+dialog.warehouse-dialog {
+  width:min(520px,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 48px);
+  box-sizing:border-box; margin:auto; padding:0; border:0; border-radius:24px; overflow:auto;
+  color:var(--text); font:400 14px/1.5 var(--ui-font); background:var(--panel); box-shadow:none;
+}
+dialog.warehouse-dialog::backdrop {background:rgba(0,0,0,.32)}
+.warehouse-dialog-content {display:grid; gap:24px; padding:32px; grid-template-columns:minmax(0,1fr)}
+.warehouse-dialog-content header {display:flex; align-items:center; justify-content:space-between; gap:16px}
+.warehouse-dialog-content header h3 {margin:0; overflow-wrap:anywhere}
+.warehouse-dialog-content header button {flex-shrink:0}
+.warehouse-dialog-content [role=status] {margin:0; color:var(--muted); overflow-wrap:anywhere}
+.warehouse-dialog-content :is([role=status], #warehouseRemoval,#warehouseCurrentTags):empty {display:none}
+.warehouse-dialog-content :is(#warehouseManageActions,#warehouseCurrentTags,#warehouseResultControls) {display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.warehouse-dialog-content :is(#warehouseTagForm, #scanPlanForm) {display:grid; gap:12px; grid-template-columns:minmax(0,1fr)}
+.warehouse-dialog-content label, .warehouse-dialog-content legend {display:block; font-size:14px; margin:0 0 4px; font-weight:500}
+#warehouseCurrentTags button {overflow-wrap:anywhere; text-align:start}
+#warehouseCurrentTags button span {color:var(--muted); margin-left:12px}
+#warehouseRemoval button {background:none; padding:0; color:var(--muted)}
+#warehouseRemoval button:hover {color:var(--text); text-decoration:underline}
+.warehouse-tag-entry, #scanTimes>div {display:flex; align-items:center; gap:8px}
+.warehouse-tag-entry input, #scanTimes>div input {flex:1}
+.warehouse-dialog :is(#scanMode,#scanInterval,#scanDuration) {width:100%}
+#scanTimesGroup {border:0; margin:0; padding:0; min-width:0}
+#scanPlanForm :is(#scanIntervalGroup,#scanTimesGroup) {margin-block-start:16px}
+#scanTimes>div {margin-bottom:8px}
+.scan-plan-metrics {display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 16px; margin-block:12px}
+.scan-plan-metrics span {color:var(--muted)}
+.scan-plan-metrics strong {text-align:right; font-weight:500}
+dialog#warehouseResults {width:min(720px,calc(100% - 32px))}
+#warehouseResultControls :is(input[type=search], select) {flex:1 1 184px; width:auto}
+#warehouseResultControls label {display:flex; align-items:center; gap:4px; margin:0}
+.warehouse-result-row {display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:16px; padding:8px 0; overflow-wrap:anywhere}
+.warehouse-result-row span+span {color:var(--accent)}
+@container (max-width: 936px) {
+  .warehouse-columns.warehouse-head {display:flex; padding:8px 0}
+  .warehouse-head span {display:none}
+  .warehouse-head .warehouse-locked {display:none}
+  .warehouse-head::after {content:"全选本页"; color:var(--muted); font-size:14px}
+  .warehouse-row.warehouse-columns {grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px 8px; position:relative}
+  .warehouse-row > input[type=checkbox] {position:absolute; top:24px; left:0}
+  .warehouse-row .target-identity {grid-column:1/-1; padding:0 88px 0 32px}
+  .warehouse-row .warehouse-tools {position:absolute; top:16px; right:0}
+  .warehouse-row :is(.warehouse-count,.growth-window)>span {display:block; color:var(--muted); font-weight:400; font-size:14px}
+  .warehouse-row .warehouse-count {gap:4px}
+  .warehouse-row .warehouse-schedule, .warehouse-row-meta, .warehouse-row .target-growth-detail {grid-column:1/-1}
+  .warehouse-row .warehouse-schedule {display:flex; gap:4px 16px; flex-wrap:wrap; align-items:center}
+}
+@container (max-width: 448px) {
+  .warehouse-row.warehouse-columns {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .warehouse-row .target-identity {padding-right:80px}
+}
+@media(max-width:680px) {
+  :is(#monitorView,#adminTargetsPage) .warehouse-search {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  :is(#monitorView,#adminTargetsPage) .warehouse-search input {grid-column:1/-1; width:100%}
+  #adminTargetSearch {grid-row:1}
+  :is(#monitorView,#adminTargetsPage) .warehouse-search select {max-width:none; width:100%}
+  #adminTargetClear {grid-area:1/2; justify-self:end}
+  #adminTargetSearch:has(+ #adminTargetClear:not([hidden])) {padding-right:88px}
+  .warehouse-dialog-content {padding:24px}
+  .warehouse-row .warehouse-tools {opacity:1}
+}

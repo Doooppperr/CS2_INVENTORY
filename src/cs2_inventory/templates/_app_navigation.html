@@ -1,12 +1,7 @@
 <a id="workspaceSkip" class="skip-to-content" href="#workspaceTitle">跳到主要内容</a>
 <header class="workspace-header" id="workspaceNavigation" data-home="{{ url_for('index') }}">
-  <a class="workspace-brand" href="{{ url_for('dashboard_page') }}" aria-label="返回每日看板"><span class="app-brand-mark">{{ pixel_emblem() }}</span><span>CS2 Inventory</span></a>
-  <nav class="workspace-nav" aria-label="主导航">
-    <a data-workspace="dashboard" href="{{ url_for('dashboard_page') }}">每日看板</a>
-    <a data-workspace="monitors" href="{{ url_for('application', view='monitors') }}">我的监控</a>
-    <a data-workspace="admin" class="hidden" href="{{ url_for('application', view='admin') }}">管理后台</a>
-  </nav>
-  <details class="account-menu" id="accountMenu"><summary><span id="navUsername">账号</span><span aria-hidden="true">⌄</span></summary><div class="account-menu-body">
+  {% include '_workspace_header.html' %}
+  <details class="account-menu" id="accountMenu"><summary><span id="navUsername">账号</span><svg class="ui-icon" aria-hidden="true"><use href="/static/ui/reicon.svg#chevron-down"/></svg></summary><div class="account-menu-body">
     <p id="navAccountStatus" class="account-progress" role="status"></p>
     <section id="savedAccountSection" class="saved-account-section" aria-labelledby="savedAccountTitle" hidden>
       <h2 id="savedAccountTitle">切换账号</h2>

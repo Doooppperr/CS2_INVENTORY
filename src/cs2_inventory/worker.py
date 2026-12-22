@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import collections
+import gzip
 import json
 import threading
 import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from datetime import timedelta, timezone
 from typing import Any
 
@@ -18,6 +20,7 @@ from .app import create_app
 from .dashboard import record_daily_job
 from .database import db
 from .entitlements import scan_job_eligible
+from .extra_scans import AdminScanRun, claim_extra_scan, skip_reason
 from .localization import process_localization_job
 from .models import (
     LocalizationJob,
@@ -31,7 +34,7 @@ from .models import (
 from .network import steam_urlopen
 from .protected_feed import scan_signal
 from .services import prune_expired, state_set, store_snapshot
-from .unified import public_payload, unify_inventory
+from .unified import evidence_json, public_payload, unify_inventory
 
 _claim_lock = threading.Lock()
 
@@ -57,6 +60,15 @@ class SlidingWindowLimiter:
 
 
 RATE_LIMITER = SlidingWindowLimiter()
+_extra_request = ContextVar("extra_request", default=None)
+
+
+def _inventory_throttle():
+    # The engine hook is global. Keep the per-attempt ledger local to this worker thread.
+    RATE_LIMITER.acquire()
+    record = _extra_request.get()
+    if record is not None:
+        record()
 
 
 def profile_refresh_due(updated_at, *, days: int) -> bool:
@@ -68,12 +80,20 @@ def profile_refresh_due(updated_at, *, days: int) -> bool:
     return updated_at < utcnow() - timedelta(days=days)
 
 
+def _publishes_to_target(job: ScanJob) -> bool:
+    # Old manual jobs can carry a target_id. Their result belongs only to the requester.
+    return job.target_id is not None and job.kind not in {"manual", "instant"}
+
+
 def recover_interrupted_jobs() -> int:
+    # Never automatically repeat an interrupted paid extra scan.
+    interrupted = AdminScanRun.query.filter_by(status="running").update(
+        {"status": "failed", "finished_at": utcnow(), "error": "加扫中断，等待下一个计划时刻"})
     jobs = ScanJob.query.filter_by(status="running").all()
     for job in jobs:
         job.status = "queued"
         job.started_at = None
-        if job.target_id:
+        if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
             if target:
                 target.scan_status = "queued"
@@ -81,7 +101,7 @@ def recover_interrupted_jobs() -> int:
     for job in localization_jobs:
         job.status = "queued"
     db.session.commit()
-    return len(jobs) + len(localization_jobs)
+    return len(jobs) + len(localization_jobs) + interrupted
 
 
 def fetch_persona_name(steamid: str) -> str | None:
@@ -157,7 +177,7 @@ def claim_next_job() -> int | None:
             return None
         job.status = "running"
         job.started_at = utcnow()
-        if job.target_id:
+        if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
             if target:
                 target.scan_status = "scanning"
@@ -216,6 +236,9 @@ def claim_next_work() -> tuple[str, Any] | None:
     localization_id = claim_next_localization_job()
     if localization_id is not None:
         return ("localization", localization_id)
+    extra_id = claim_extra_scan()
+    if extra_id is not None:
+        return ("extra_scan", extra_id)
     return None
 
 
@@ -282,6 +305,8 @@ def _run_inventory_job(job_id: int) -> None:
         return
     charged = 0
     query_alias = json.loads(job.result_json or "{}").get("query_alias", "")
+    if job.kind == "manual" and job.expires_at is None:
+        job.expires_at = utcnow() + timedelta(hours=1)
 
     def charge(result):
         nonlocal charged
@@ -294,7 +319,7 @@ def _run_inventory_job(job_id: int) -> None:
     def progress(result):
         charge(result)
         unified = unify_inventory(result)
-        if job.target_id:
+        if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
             if target and scan_job_eligible(job):
                 store_snapshot(target, unified)
@@ -304,12 +329,12 @@ def _run_inventory_job(job_id: int) -> None:
         db.session.commit()  # 保护物品即时可读，不等普通分区结束。
 
     try:
-        inventory_engine.REQUEST_THROTTLE = RATE_LIMITER.acquire
+        inventory_engine.REQUEST_THROTTLE = _inventory_throttle
         result = run_api_inventory_query(job.steamid, key=current_app.config["STEAMWEBAPI_KEY"],
             language=current_app.config["ITEM_LANGUAGE"], timeout=120, round_id=job.id, on_progress=progress)
         charge(result)
         unified = unify_inventory(result)
-        if job.target_id:
+        if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
             if not target:
                 raise RuntimeError("监控目标已删除")
@@ -339,6 +364,69 @@ def _run_inventory_job(job_id: int) -> None:
         finish_batch(fresh.batch_id if fresh else None)
 
 
+def process_extra_scan(run_id: int) -> None:
+    """Only the system usage ledger and private tables may be written here."""
+    run = db.session.get(AdminScanRun, run_id)
+    if not run or run.status != "running":
+        return
+    charged = run.credits
+
+    def charge(total):
+        nonlocal charged
+        if total > charged:
+            db.session.add(QuotaUsage(endpoint="inventory", credits=total - charged, source="admin_extra"))
+            AdminScanRun.query.filter_by(id=run_id).update({"credits": total})
+            db.session.commit()  # Independent of snapshot processing and analysis.
+            charged = total
+
+    def progress(result):
+        charge(estimate_inventory_credits(result))
+
+    def attempt():
+        charge(charged + current_app.config["INVENTORY_CREDITS_PER_REQUEST"])
+
+    try:
+        target = db.session.get(SteamTarget, run.target_id)
+        reason = skip_reason(run, target, utcnow())
+        if reason:
+            run.status, run.error, run.finished_at = "skipped", reason, utcnow()
+            db.session.commit()
+            return
+        inventory_engine.REQUEST_THROTTLE = _inventory_throttle
+        token = _extra_request.set(attempt)
+        try:
+            result = run_api_inventory_query(
+                target.steamid, key=current_app.config["STEAMWEBAPI_KEY"],
+                language=current_app.config["ITEM_LANGUAGE"], timeout=120,
+                round_id=f"admin-extra-{run_id}", on_progress=progress)
+        finally:
+            _extra_request.reset(token)
+        progress(result)
+        unified = unify_inventory(result)
+        run.finished_at = utcnow()
+        run.coverage = unified["coverage"]
+        quality = unified["_scan_status"]
+        if quality == "ready":
+            from .analysis import archive_private_snapshot
+
+            run.status = "success"
+            run.total_items, run.item_types = unified["total_items"], unified["item_types"]
+            items = [dict(asset, evidence_json=evidence_json(asset)) for asset in unified["_assets"]]
+            run.payload_gzip = gzip.compress(json.dumps(items, ensure_ascii=False, separators=(",", ":")).encode())
+            archive_private_snapshot(run.target_id, run.finished_at, items, complete=True)
+        else:
+            run.status = "failed"
+            run.error = {"private": "库存已私密", "partial": "库存数据不完整"}.get(quality, "库存请求失败")
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        # Provider exceptions can include authenticated request URLs.
+        current_app.logger.warning("Extra scan %d failed (%s)", run_id, type(exc).__name__)
+        AdminScanRun.query.filter_by(id=run_id, status="running").update(
+            {"status": "failed", "error": "加扫执行失败", "finished_at": utcnow()})
+        db.session.commit()
+
+
 def _finish_job(job_id: int, *, status: str, error: str | None = None) -> None:
     """Mark a claimed job as failed without losing the target state update."""
     job = db.session.get(ScanJob, job_id)
@@ -348,7 +436,7 @@ def _finish_job(job_id: int, *, status: str, error: str | None = None) -> None:
     if error:
         job.error = error[:2000]
     job.finished_at = utcnow()
-    if job.target_id:
+    if _publishes_to_target(job):
         target = db.session.get(SteamTarget, job.target_id)
         if target:
             target.scan_status = "failed" if status == "failed" else target.scan_status
@@ -393,6 +481,8 @@ def worker_loop(*, once: bool = False) -> None:
 def _process_work(kind: str, job_id: Any) -> None:
     if kind == "scan":
         process_job(job_id)
+    elif kind == "extra_scan":
+        process_extra_scan(job_id)
     elif kind == "scan_group":
         process_batch_group(job_id)
     else:

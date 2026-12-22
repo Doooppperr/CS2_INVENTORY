@@ -212,10 +212,12 @@ def monitor_public(subscription: Subscription, user: User, *, include_latest: bo
 def queue_job(target: SteamTarget, *, kind: str, requested_by: int | None = None, batch_id: int | None = None) -> ScanJob:
     # SQLite 写锁覆盖检查与插入，跨进程防止并发重复入队。
     db.session.execute(update(SteamTarget).where(SteamTarget.id == target.id).values(persona_name=SteamTarget.persona_name))
+    # 私查不发布到共享仓库，也不能代替订阅者的首次扫描。
+    private = kind in {"manual", "instant"}
     existing = ScanJob.query.filter(
         ScanJob.target_id == target.id,
         ScanJob.status.in_(["queued", "running"]),
-        ScanJob.kind != "instant",
+        ScanJob.kind == kind if private else ScanJob.kind.notin_(("manual", "instant")),
     ).first()
     if existing:
         return existing
@@ -227,7 +229,8 @@ def queue_job(target: SteamTarget, *, kind: str, requested_by: int | None = None
         kind=kind,
     )
     db.session.add(job)
-    target.scan_status = "queued"
+    if not private:
+        target.scan_status = "queued"
     return job
 
 
@@ -372,6 +375,10 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
     if status == "ready" or (unified.get("_quality") or {}).get("source_policy") not in {"api_only_v1", "api_preferred_v2"}:
         target.last_success_at = snapshot.scanned_at
     target.last_scan_at = snapshot.scanned_at
+
+    from .analysis import archive_snapshot
+    db.session.flush()
+    archive_snapshot(snapshot)
     return snapshot
 
 
@@ -508,7 +515,7 @@ def _aware_utc(value: datetime) -> datetime:
 
 
 def prune_expired() -> dict:
-    """分层保留：48 小时内全保留；更早的每个（目标, 北京自然日）只留当日最后一张；8 天整体截止。"""
+    """分层保留：48 小时内全保留；更早的每个（目标, 北京自然日）只留当日最后一张；按配置天数截止。"""
     now = _aware_utc(utcnow())
     cutoff = now - timedelta(days=current_app.config["SNAPSHOT_RETENTION_DAYS"])
     protected = protected_snapshot_ids()
@@ -532,10 +539,10 @@ def prune_expired() -> dict:
         if full:
             keep_ids.add(full.id)
     stale_snapshots: list[Snapshot] = []
-    old_snapshot_ids: list[int] = [
+    old_snapshot_ids = {
         row[0]
         for row in db.session.query(Snapshot.id).filter(Snapshot.scanned_at < cutoff).all()
-    ]
+    }
     target_ids = [
         row[0]
         for row in db.session.query(Snapshot.target_id).filter(Snapshot.scanned_at < recent_cutoff).distinct().all()
@@ -557,13 +564,13 @@ def prune_expired() -> dict:
                 last_complete_of_day[(local_day, snapshot_quality(row).get("source_policy"))] = row
         keep_ids.update(row.id for row in last_of_day.values())
         keep_ids.update(row.id for row in last_complete_of_day.values())
-        # 48 小时至 8 天：仅保留每个（目标, 北京自然日）的最后一张。
+        # 48 小时至快照保留上限：仅保留每个（目标, 北京自然日）的最后一张。
         stale_snapshots.extend(
             row
             for row in rows
             if row.id not in keep_ids
         )
-    # 超过 8 天整体截止：早于 cutoff 的行一律过期（受保护快照除外）。
+    # 超过 按配置天数截止：早于 cutoff 的行一律过期（受保护快照除外）。
     expired_snapshots = [
         row
         for row in Snapshot.query.filter(Snapshot.id.in_(old_snapshot_ids)).all()

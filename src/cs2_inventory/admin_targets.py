@@ -20,6 +20,7 @@ from .models import (
     beijing_iso,
 )
 from .services import target_card_fields
+from .warehouse import filter_warehouse, with_marks
 
 
 def search_targets(query, term):
@@ -50,6 +51,7 @@ def detail_subscriber(args, target_id):
 
 def scoped_targets(args, user):
     query = search_targets(SteamTarget.query, args.get("q", "").strip())
+    query = filter_warehouse(query, user, args)
     scope = {"failed_batch": None, "subscriber": None}
     if "failed_batch" in args:
         batch = db.session.get(ScanBatch, _scope_id(args, "failed_batch"))
@@ -60,8 +62,8 @@ def scoped_targets(args, user):
         query = query.filter(SteamTarget.id.in_(failed))
         created = beijing_iso(batch.created_at)
         scope["failed_batch"] = {"id": batch.id, "label": created[:16].replace("T", " ") + " 扫描"}
-    if "subscriber_id" in args:
-        customer = db.session.get(User, _scope_id(args, "subscriber_id"))
+    if "subscriber_id" in args or "user_id" in args:
+        customer = db.session.get(User, _scope_id(args, "subscriber_id" if "subscriber_id" in args else "user_id"))
         if customer is None:
             raise LookupError("该账号不存在")
         query = query.filter(SteamTarget.subscriptions.any(Subscription.user_id == customer.id))
@@ -99,6 +101,8 @@ def target_names(targets, user, subscriber_id=None):
         else:
             primary = next((name for uid, _, name in subs if uid == subscriber_id and name), None)
         result[target.id] = {"label": primary or (target.persona_name or "").strip() or target.steamid,
+                             "mine": any(uid == user.id for uid, _, _ in subs),
+                             "my_remark": next((name for uid, _, name in subs if uid == user.id), ""),
                              "remark": primary, "remarks": remarks, "subscriber_count": len(subs)}
     return result
 
@@ -142,4 +146,4 @@ def admin_target_cards(targets, user, subscriber_id=None):
             if key in last_jobs:
                 card["diagnostics"]["last_job"] = last_jobs[key]
         result.append(card)
-    return result
+    return with_marks(result, user)

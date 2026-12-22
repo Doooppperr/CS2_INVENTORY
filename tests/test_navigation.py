@@ -22,10 +22,13 @@ class NavigationTests(unittest.TestCase):
     def test_primary_navigation_is_identical_across_pages(self):
         for path in ('/app/dashboard', '/app?view=monitors', '/app?view=admin', '/app/monitors/1'):
             soup = self.soup(path)
-            links = soup.select('.workspace-nav a')
-            self.assertEqual([a.text for a in links], ['每日看板', '我的监控', '管理后台'])
-            self.assertEqual([a['href'] for a in links], ['/app/dashboard', '/app?view=monitors', '/app?view=admin'])
+            links = soup.select('.workspace-nav [data-workspace]')
+            self.assertEqual([a.text for a in links], ['饰品分析', '仓库', '查询', '管理'])
+            self.assertEqual([a['href'] for a in links], ['/app/dashboard', '/app?view=monitors', '/app?view=query',
+                                                       '/app?view=admin&section=overview'])
             self.assertIn('hidden', links[2]['class'])
+            self.assertIsNotNone(soup.select_one('#scopeSwitch[hidden]'))
+            self.assertIsNotNone(soup.select_one('#systemMenu.hidden'))
             self.assertIsNotNone(soup.select_one('#accountMenu #navLogout'))
             ids = [node['id'] for node in soup.select('[id]')]
             self.assertEqual(len(ids), len(set(ids)), path)

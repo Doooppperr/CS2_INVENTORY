@@ -1,0 +1,6 @@
+<link rel="preload" href="{{ url_for('static', filename='ui/Geist-Variable.woff2') }}" as="font" type="font/woff2" crossorigin>
+{% for style in ['base','header'] %}
+<link rel="stylesheet" href="{{ url_for('static', filename='ui/' ~ style ~ '.css') }}">
+{% endfor %}
+<script src="{{ url_for('static', filename='ui/menu.js') }}" defer></script>
+<script src="{{ url_for('static', filename='ui/scope.js') }}" defer></script>

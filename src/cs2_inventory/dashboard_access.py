@@ -10,4 +10,11 @@ def dashboard_scope(user, args):
         raise ValueError("未知监控范围")
     if scope == "all" and not privileged:
         raise PermissionError("仅超级管理员可查看全部目标")
+    if args.get("user_id") is not None:
+        if not privileged:
+            raise PermissionError("仅超级管理员可指定用户")
+        value = args.get("user_id")
+        if not str(value).isascii() or not str(value).isdigit() or not 0 < int(value) < 2**63:
+            raise ValueError("无效的用户编号")
+        return "mine"
     return scope

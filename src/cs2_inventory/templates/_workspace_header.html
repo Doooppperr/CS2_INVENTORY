@@ -1,0 +1,40 @@
+{% macro icon(name) -%}
+<svg class="ui-icon" aria-hidden="true"><use href="{{ url_for('static', filename='ui/reicon.svg') }}#{{ name }}"/></svg>
+{%- endmacro %}
+<a class="workspace-brand" href="{{ url_for('dashboard_page') }}" aria-label="CS2 Inventory">0CD</a>
+<nav class="workspace-nav" aria-label="主导航">
+  <a data-workspace="dashboard" href="{{ url_for('dashboard_page') }}">饰品分析</a>
+  <a data-workspace="monitors" href="{{ url_for('application', view='monitors') }}">仓库</a>
+  <a data-workspace="query" class="hidden" href="{{ url_for('application', view='query') }}">查询</a>
+  <div id="systemMenu" class="flyout hidden">
+    <a data-workspace="admin" href="{{ url_for('application', view='admin', section='overview') }}" aria-haspopup="true" aria-expanded="false" aria-controls="systemChoices">管理{{ icon('chevron-down') }}</a>
+    <div id="systemChoices" class="flyout-list" hidden>
+      <div class="flyout-row">
+        <a href="{{ url_for('application', view='admin', section='overview') }}" aria-haspopup="true" aria-expanded="false">{{ icon('settings') }}运行{{ icon('chevron-right') }}</a>
+        <div class="flyout-sub" hidden>
+          <a href="{{ url_for('application', view='admin', section='overview') }}">扫描概况</a>
+          <a href="{{ url_for('application', view='admin', section='overview') }}#diskUsage">数据存储</a>
+        </div>
+      </div>
+      <div class="flyout-row">
+        <a href="{{ url_for('application', view='admin', section='users') }}" aria-haspopup="true" aria-expanded="false">{{ icon('users') }}客户{{ icon('chevron-right') }}</a>
+        <div class="flyout-sub" hidden>
+          <a href="{{ url_for('application', view='admin', section='users') }}">客户与权益</a>
+          <a href="{{ url_for('application', view='admin', section='users', user_task='create') }}">创建客户</a>
+          <a href="{{ url_for('application', view='admin', section='users', user_task='codes') }}">续期码</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+<div id="scopeSwitch" class="scope-switch" role="group" aria-label="监控范围" hidden>
+  <a data-range="all">全部监控</a>
+  <a data-range="mine">我的监控</a>
+  <details id="customerScope">
+    <summary data-range="user"><span id="scopeName">指定用户</span>{{ icon('chevron-down') }}</summary>
+    <div class="scope-list">
+      <input type="search" id="scopeFilter" autocomplete="off" aria-label="查找用户" placeholder="查找用户">
+      <div id="scopeChoices"></div>
+    </div>
+  </details>
+</div>

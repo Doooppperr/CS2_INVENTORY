@@ -1,0 +1,203 @@
+/* Only the original console views share these control styles. */
+:is(#auth, #detailView, #queryView, #queryHistoryView),
+#adminView:has(:is(#adminUsersPage, #adminOverviewPage):not(.hidden)) {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog) {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog,
+    #monitorView :where(.pager, .monitor-empty, .warehouse-bulk, .target-growth-detail)) :is(input:where(:not([type=checkbox])), select, textarea, button) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: 400 14px/1.5 var(--ui-font);
+  box-shadow: none;
+  transform: none;
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog,
+    #monitorView :where(.pager, .monitor-empty, .warehouse-bulk, .target-growth-detail)) button {
+  cursor: pointer;
+  font-weight: 500;
+  background: var(--text);
+  color: var(--bg);
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog,
+    #monitorView :where(.pager, .monitor-empty, .warehouse-bulk, .target-growth-detail)) button:is(.ghost, .danger) {
+  color: var(--text);
+  background: var(--panel2);
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog,
+    #monitorView :where(.pager, .monitor-empty, .warehouse-bulk, .target-growth-detail)) button:hover:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+  filter: brightness(.92);
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog) :is(input, select, button):disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+:is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog) label {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+:is(#entitlementPanel, #detailView, #queryView, #queryHistoryView, #adminUsersPage, #adminOverviewPage) :is(a, summary) {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+:is(#entitlementPanel, #detailView, #queryView, #queryHistoryView, #adminUsersPage, #adminOverviewPage) a:hover {
+  text-decoration: underline;
+}
+:is(#entitlementPanel, #detailView, #queryView, #queryHistoryView, #adminUsersPage, #adminOverviewPage) summary {
+  min-height: 44px;
+  align-content: center;
+  padding: 8px 0;
+}
+:is(#detailView, #queryView, #queryHistoryView, #adminUsersPage, #adminOverviewPage) :is(strong, b) {
+  font-weight: 500;
+}
+:is(#entitlementPanel, #detailView, #queryView, #queryHistoryView,
+    #adminUsersPage, #adminOverviewPage, #remarkDialog, #passwordDialog) :is(.meta, time, small) {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+:is(#detailView, #queryView, #queryHistoryView, #adminUsersPage) .empty {
+  padding: 48px 8px;
+  color: var(--muted);
+  text-align: center;
+}
+:is(#monitorView, #queryHistoryView, #adminUsersPage) .pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 24px;
+  color: var(--muted);
+}
+:is(#detailView, #queryView, #queryHistoryView) pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+:is(#authMessage, #message, #detailNotice, #activationFeedback, #activationReceipt, #instantStatus):empty {
+  display: none;
+}
+#maintenance.notice, #entitlementPanel.readonly-banner, #activationReceipt:not(:empty) {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-wash);
+  color: var(--text);
+}
+#authMessage.error, #monitorView .error, #detailView .error,
+#activationCard .activation-feedback {
+  color: var(--accent);
+}
+
+/* Fallback login inside /app, and the two forms opened from the lists. */
+#auth { width: min(100%, 416px); margin: 12vh auto 48px; }
+#auth .auth-head { align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+#auth .app-brand-mark, #auth .brand-copy p { display: none; }
+#auth .brand h1, :is(#passwordDialog, #remarkDialog) h3 { margin: 0; font: 600 18px/1.5 var(--ui-font); }
+#auth .theme-picker { align-self: center; margin: 0; }
+#auth .theme-picker select { padding-inline: 8px; background: transparent; color: var(--muted); }
+#auth #authForm label, :is(#passwordDialog, #remarkDialog) label { display: block; margin: 20px 0 8px; }
+#auth #authForm :is(input, button), :is(#passwordDialog, #remarkDialog) input {
+  width: 100%;
+  font-size: 16px;
+  min-height: 48px;
+}
+#authSubmit { margin-top: 24px; }
+:is(#passwordDialog, #remarkDialog) {
+  width: min(448px, 100% - 32px);
+  padding: 0;
+  background: var(--panel);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: none;
+}
+:is(#passwordDialog, #remarkDialog)::backdrop { background: rgb(0 0 0 / .44); }
+:is(#passwordDialog, #remarkDialog) .dialog-body { padding: 24px; }
+:is(#passwordDialog, #remarkDialog) .dialog-actions { display: flex; justify-content: flex-end; margin-top: 24px; gap: 12px; }
+body[data-credit-rate] #toast {
+  inset: 24px 16px auto auto;
+  width: fit-content;
+  max-width: min(400px, 100% - 32px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--bg);
+  background: var(--text);
+  box-shadow: none;
+}
+
+/* Entitlement, expiry and renewal are account data, not separate cards. */
+#entitlementPanel {
+  display: flex;
+  align-items: center;
+  gap: 4px 24px;
+  flex-wrap: wrap;
+  margin: 0 0 24px;
+}
+#entitlementPanel :is(.entitlement-card, .activation-card, .plan-badge) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+#entitlementPanel .entitlement-card { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#entitlementTitle { margin: 0; line-height: 1; }
+#entitlementPanel .plan-badge { line-height: 1.5; }
+#entitlementPanel.readonly-banner #entitlementText { color: inherit; }
+#entitlementPanel #activationCard[open], #entitlementPanel #activationReceipt { flex-basis: 100%; }
+#activationCard #redeemCodeForm { max-width: 448px; margin-top: 12px; }
+#activationCard #redeemCodeForm label { margin: 0 0 8px; font-size: 14px; }
+#activationCard .activation-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+#activationCard #activationCode[aria-invalid=true] { border-color: var(--accent); }
+#activationCard :is(.activation-feedback, .activation-help) { font-size: 14px; margin: 12px 0 0; }
+#entitlementPanel #activationReceipt { margin: 0; }
+@media (max-width: 680px) {
+  :is(#auth, #entitlementPanel, #detailView, #queryView, #queryHistoryView,
+      #adminUsersPage, #remarkDialog, #passwordDialog) :is(input:where(:not([type=checkbox])), select, textarea) { font-size: 16px; }
+  #entitlementPanel { margin-bottom: 16px; }
+  :is(#monitorView, #queryHistoryView, #adminUsersPage) .pager { gap: 8px 12px; }
+}

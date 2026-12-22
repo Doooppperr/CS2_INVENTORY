@@ -1,0 +1,181 @@
+#inventoryAnalysis .an-profile-head,
+#inventoryAnalysis .an-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+}
+#inventoryAnalysis .an-profile-head {
+  margin: 32px 0 16px;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+#inventoryAnalysis .an-profile-head time { color: var(--an-muted); }
+#inventoryAnalysis .an-profile-head .an-open-inventory {
+  margin-left: auto;
+  color: var(--an-accent);
+  font-weight: 500;
+  padding-block: 8px;
+}
+#inventoryAnalysis .an-section-title { min-height: 40px; margin-bottom: 12px; }
+#inventoryAnalysis .an-section-title [data-all-holdings] {
+  color: var(--an-accent);
+  padding: 8px;
+  font-weight: 500;
+}
+#inventoryAnalysis .an-variants { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+#inventoryAnalysis .an-variants a { padding: 8px 12px; color: var(--an-muted); }
+#inventoryAnalysis .an-variants [aria-current] {
+  background: var(--an-control);
+  color: var(--an-text);
+  font-weight: 500;
+}
+#inventoryAnalysis .an-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 48px;
+  margin: 36px 0;
+}
+#inventoryAnalysis .an-item-split { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+#inventoryAnalysis .an-split > * { min-width: 0; }
+#inventoryAnalysis .an-suggest { max-width: 720px; margin-top: 36px; }
+#inventoryAnalysis .an-suggest h2 { margin-bottom: 16px; }
+#inventoryAnalysis .an-suggest .an-compact th:first-child { width: auto; max-width: none; }
+#inventoryAnalysis .an-trend { min-width: 0; }
+#inventoryAnalysis .an-trend-key, #inventoryAnalysis .an-trend-axis {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 24px;
+  color: var(--an-muted);
+}
+#inventoryAnalysis .an-trend-key span { display: inline-flex; align-items: center; gap: 8px; }
+#inventoryAnalysis .an-trend-key span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 8px;
+  background: currentColor;
+}
+#inventoryAnalysis .an-trend-bars {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  height: clamp(200px, 32vh, 328px);
+  margin-block: 16px;
+}
+#inventoryAnalysis .an-trend-bars::before {
+  position: absolute;
+  content: "";
+  width: 100%;
+  top: 50%;
+  height: 1px;
+  background: var(--an-line);
+}
+#inventoryAnalysis .an-trend-bars .an-bar {
+  flex: 1;
+  min-width: 0;
+  max-width: 64px;
+  position: relative;
+  opacity: 1;
+}
+#inventoryAnalysis .an-trend-bars .an-bar:disabled { cursor: default; }
+#inventoryAnalysis .an-trend-bars .an-bar:is(:hover, :focus-visible) { background: var(--an-hover); }
+#inventoryAnalysis .an-trend-bars .an-bar span {
+  position: absolute;
+  width: 76%;
+  left: 12%;
+  background: var(--an-bar);
+}
+#inventoryAnalysis .an-trend-bars .an-bar span:first-child { bottom: 50%; background: var(--an-accent); }
+#inventoryAnalysis .an-trend-bars .an-bar span:last-child { top: 50%; }
+#inventoryAnalysis .an-trend-bars .an-unknown::before {
+  position: absolute;
+  content: "";
+  inset: calc(50% - 4px) 0;
+  background: var(--an-control);
+}
+#inventoryAnalysis .an-trend-axis { justify-content: space-between; gap: 8px; }
+#inventoryAnalysis .an-trend-readout { display: block; min-height: 40px; }
+#inventoryAnalysis .an-month { margin-top: 40px; }
+#inventoryAnalysis .an-month-nav { display: inline-flex; align-items: center; gap: 12px; }
+#inventoryAnalysis .an-month-nav span { min-width: 92px; text-align: center; font-weight: 500; }
+#inventoryAnalysis .an-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+#inventoryAnalysis .an-weekday { color: var(--an-muted); padding: 8px 12px; }
+#inventoryAnalysis .an-calendar .an-date {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-content: start;
+  align-items: baseline;
+  gap: 8px;
+  text-align: left;
+  min-height: 88px;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  min-width: 0;
+  line-height: 1.5;
+  color: var(--an-muted);
+  font-weight: 400;
+  opacity: 1;
+}
+#inventoryAnalysis .an-calendar .an-date.an-active-day { background: var(--an-hover); color: var(--an-text); }
+#inventoryAnalysis .an-calendar .an-date.an-current .an-day { font-weight: 600; color: var(--an-accent); }
+#inventoryAnalysis .an-calendar .an-active-day:is(:hover, :focus-visible) { background: var(--an-active); }
+#inventoryAnalysis .an-calendar .an-date:disabled { cursor: default; }
+#inventoryAnalysis .an-calendar .an-net { font-size: 16px; font-weight: 500; text-align: right; }
+#inventoryAnalysis .an-day-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  grid-column: 1 / -1;
+}
+#inventoryAnalysis .an-calendar-item {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+}
+#inventoryAnalysis .an-calendar-item span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-muted);
+}
+#inventoryAnalysis .an-calendar-item span:last-child { white-space: nowrap; }
+@media (max-width: 1000px) {
+  #inventoryAnalysis .an-split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  #inventoryAnalysis .an-calendar { gap: 4px; }
+  #inventoryAnalysis .an-calendar .an-date { padding: 8px; }
+  #inventoryAnalysis .an-calendar-item { display: none; }
+}
+@media (max-width: 760px) {
+  #inventoryAnalysis .an-profile-head { margin: 20px 0 12px; gap: 8px 12px; }
+  #inventoryAnalysis .an-section-title { gap: 4px; }
+  #inventoryAnalysis .an-variants { gap: 4px; }
+  #inventoryAnalysis .an-variants a { padding: 8px; }
+  #inventoryAnalysis .an-month-nav { gap: 4px; }
+  #inventoryAnalysis .an-month-nav .an-icon-btn { width: 32px; }
+  #inventoryAnalysis .an-calendar .an-date {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: start;
+    gap: 4px;
+    min-height: 64px;
+    padding: 8px 0;
+    text-align: center;
+  }
+  #inventoryAnalysis .an-calendar .an-net { font-size: 14px; text-align: center; max-width: 100%; }
+  #inventoryAnalysis .an-weekday { text-align: center; padding: 8px 0; }
+  #inventoryAnalysis .an-calendar .an-day-counts { display: none; }
+  #inventoryAnalysis .an-trend-bars { height: 192px; }
+}

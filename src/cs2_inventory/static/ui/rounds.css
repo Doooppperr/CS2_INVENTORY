@@ -1,0 +1,17 @@
+#legacyDashboard{margin-top:24px}
+#legacyDashboard .board-heading{display:flex;align-items:center;justify-content:flex-start;padding:0;margin:0 0 32px;gap:24px;border:none}
+#legacyDashboard :is(.panel,.signal-panel,.signal-summary,.signal-body,.signal-content,.signal-item,.daily-details,.trend-chart,.rank-item,.trend-panel,.signal-head,.ranking-panel,.report-heading,.overview-controls,.overview-heading,.day-selector,.slot-control,.signal-tools,.signal-list,.report-scope,.signal-filter-feedback){border:0;background:none;box-shadow:none;border-radius:0;padding:0}
+#legacyDashboard :is(h1,h2,h3){color:var(--text);font:600 18px/1.5 var(--ui-font)}
+#legacyDashboard :is(.panel,.signal-body,.report-heading,.daily-details){margin-block:32px}
+#legacyDashboard :is(.meta,.signal-foot,label,.rank-period,p,button,select,input,summary){font:400 14px/1.5 var(--ui-font)}
+#legacyDashboard :is(.overview-controls,.day-selector,.day-arrows,.slot-control,.signal-tools){gap:12px}
+#legacyDashboard :is(select,input,button){border:0;border-radius:8px;padding:8px 12px;background:var(--input);color:var(--text);box-shadow:none;min-height:40px}
+#legacyDashboard button:hover{background:var(--active)}
+#legacyDashboard .signal-item>summary{background:none;border-bottom:1px solid var(--row-border);padding:16px 0}
+#legacyDashboard .signal-views [aria-pressed=true]{background:var(--accent-wash);color:var(--accent)}
+#legacyDashboard :is(.signal-summary strong,.rank-up,.rank-down){color:var(--accent)}
+#legacyDashboard .signal-summary strong{font-size:18px;font-weight:600}
+#legacyDashboard :is(.rank-item,.rank-item summary){padding:8px 0}
+#legacyDashboard :is(.signal-kicker,#overviewScopeCaption){display:none}
+#legacyDashboard .daily-details>summary{font-size:18px;font-weight:600}
+@media(max-width:680px){#legacyDashboard :is(.day-selector,.overview-controls,.board-heading){flex-wrap:wrap}#legacyDashboard .board-heading{gap:12px}}

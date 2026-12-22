@@ -1,0 +1,32 @@
+{% set analysis_view = request.args.get('a_view', 'matrix') %}
+{% set scope_args = {'scope':request.args.get('scope'), 'user_id':request.args.get('user_id')} %}
+<link rel="stylesheet" href="{{ url_for('static', filename='analysis/analysis.css') }}">
+<section id="inventoryAnalysis" aria-label="饰品分析"
+         data-home="{{ url_for('index') }}"
+         data-sprite="{{ url_for('static', filename='ui/reicon.svg') }}">
+  {% if analysis_view != 'daily' %}
+  <h1 id="workspaceTitle" tabindex="-1" class="sr-only">饰品分析</h1>
+  {% endif %}
+  <nav class="an-nav" aria-label="分析维度">
+    {% for key, caption in [('matrix','加减仓分析'),('holdings','持仓分析'),('warehouses','大商分析'),('item','单品分析'),('daily','分轮明细')] %}
+    <a data-analysis-view="{{ key }}" href="{{ url_for('dashboard_page', a_view=key, **scope_args) }}"{% if analysis_view == key %} aria-current="page"{% endif %}>{{ caption }}</a>
+    {% endfor %}
+  </nav>
+  {% if analysis_view != 'daily' %}
+  <form id="analysisTools" class="an-tools" role="search" aria-label="筛选分析结果"></form>
+  <div class="sr-only" id="analysisNotice" role="status"></div>
+  <div id="analysisContent" tabindex="-1" aria-busy="true">
+    <p class="an-state">读取中…</p>
+  </div>
+  <dialog id="analysisDialog" aria-labelledby="analysisDialogTitle">
+    <div class="an-dialog-head">
+      <h2 id="analysisDialogTitle" tabindex="-1"></h2>
+      <button type="button" aria-label="关闭" data-dismiss class="an-icon-btn">
+        <svg class="ui-icon" aria-hidden="true"><use href="{{ url_for('static', filename='ui/reicon.svg') }}#x"/></svg>
+      </button>
+    </div>
+    <div id="analysisDialogContent"></div>
+  </dialog>
+  <script type="module" src="{{ url_for('static', filename='analysis/index.js') }}"></script>
+  {% endif %}
+</section>

@@ -112,18 +112,21 @@ class EntitlementTests(unittest.TestCase):
 
     def test_landing_shares_workspace_theme_and_admin_console_has_three_sections(self):
         landing = self.client.get("/").get_data(as_text=True)
-        self.assertIn("登录进入平台", landing)
+        page = BeautifulSoup(landing, "html.parser")
         self.assertNotIn("免费体验", landing)
-        self.assertIn("一键完成库存追踪", landing)
-        self.assertNotIn("一处完成库存追踪", landing)
-        self.assertIn('href="/static/workspace.css"', landing)
-        self.assertIn('href="/static/landing.css"', landing)
-        self.assertIn('aria-labelledby="previewTitle"', landing)
-        self.assertIn("数据示例", landing)
+        self.assertNotIn("一键完成库存追踪", landing)
+        styles = [link["href"] for link in page.select('link[rel="stylesheet"][href]')]
+        self.assertIn("/static/workspace.css", styles)
+        self.assertIn("/static/ui/base.css", styles)
+        self.assertIn("/static/ui/landing.css", styles)
+        self.assertLess(styles.index("/static/ui/base.css"), styles.index("/static/ui/landing.css"))
+        self.assertNotIn("/static/landing.css", styles)
 
-        console = self.client.get("/app").get_data(as_text=True) + self.client.get("/static/inventory.js").get_data(as_text=True)
-        self.assertIn('id="homeLink"', console)
-        self.assertIn('<a id="homeLink" href="/">平台介绍</a>', console)
+        app = self.client.get("/app").get_data(as_text=True)
+        workspace = BeautifulSoup(app, "html.parser")
+        self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/base.css"]'))
+        self.assertIsNotNone(workspace.select_one('a#homeLink[href="/"]'))
+        console = app + self.client.get("/static/inventory.js").get_data(as_text=True)
         self.assertEqual(console.count('data-section="'), 3)
         self.assertNotIn('id="adminCodesTab"', console)
         self.assertIn("['overview','users','targets']", console)
@@ -136,8 +139,8 @@ class EntitlementTests(unittest.TestCase):
         self.assertLess(console.index('id="adminCodesPage"'), console.index('id="adminTargetsPage"'))
         self.assertNotIn("/* Warm retro console theme */", console)
         self.assertIn(':root[data-theme="dark"]', console)
-        self.assertIn("grid-template-columns:minmax(0,1fr) 76px", console)
-        self.assertIn(".remark-edit{align-self:center;justify-self:center;margin:0", console)
+        self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/inventory.css"]'))
+        self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/system.css"]'))
 
     def test_three_state_theme_is_shared_early_and_system_aware(self):
         landing = self.client.get("/").get_data(as_text=True)
@@ -169,7 +172,7 @@ class EntitlementTests(unittest.TestCase):
         self.assertIn('window.addEventListener("storage"', script)
         self.assertIn("localStorage.setItem", script)
 
-    def test_theme_loader_uses_root_url_and_marketing_copy_has_semantic_lines(self):
+    def test_theme_loader_uses_root_url_and_landing_keeps_account_contact(self):
         landing = self.client.get("/").get_data(as_text=True)
         console = self.client.get("/app/monitors/999/").get_data(as_text=True)
 
@@ -177,22 +180,16 @@ class EntitlementTests(unittest.TestCase):
             self.assertIn('script.src="/static/theme.js"', html)
             self.assertNotIn('static/theme.js`', html)
 
-        self.assertIn(
-            '<span>先看谁新加仓了什么，再看完整库存。</span>'
-            '<span>按扫描轮次追踪仍在交易保护中的新增饰品。</span>',
-            landing,
-        )
-        self.assertIn('<p class="semantic-lines">', landing)
-        self.assertNotIn("trialNote", landing)
-        self.assertIn("管理员确认后提供登录账户", landing)
-        for old_copy in (
-            "导入 SteamID64，统一查看库存",
-            "流程清晰且无需反复操作。",
-            "三种套餐均包含完整功能，",
-            "我们会为你生成专属一次性邀请码。",
-            "注册成功，请登录",
-        ):
-            self.assertNotIn(old_copy, landing)
+        page = BeautifulSoup(landing, "html.parser")
+        contact = page.select_one('a#contactEmail[href^="mailto:"]')
+        self.assertIsNotNone(contact)
+        self.assertEqual(contact["href"], "mailto:" + contact.get_text(strip=True))
+        self.assertIn("@", contact.get_text(strip=True))
+        self.assertIsNotNone(page.select_one('button#copyEmail[type="button"]'))
+        self.assertIsNotNone(page.select_one('#contactCopyStatus[role="status"]'))
+        self.assertIsNone(page.select_one(".semantic-lines, #trialNote, .eyebrow"))
+        self.assertNotIn("先看谁新加仓了什么", landing)
+        self.assertNotIn("注册成功，请登录", landing)
 
     def test_public_landing_displays_masked_rmb_prices(self):
         landing = self.client.get("/").get_data(as_text=True)
@@ -204,27 +201,38 @@ class EntitlementTests(unittest.TestCase):
         for exact_price in ("328", "2888", "8888"):
             self.assertNotIn(exact_price, landing)
 
-    def test_public_landing_explains_first_monitor_and_additions_between_features_and_plans(self):
-        landing = self.client.get("/").get_data(as_text=True)
+    def test_public_landing_prioritizes_login_and_keeps_plans_without_tutorial(self):
+        page = BeautifulSoup(self.client.get("/").get_data(as_text=True), "html.parser")
+        self.assertIsNone(page.select_one("#features, #usage, .feature-head, .notice-card"))
+        self.assertEqual([term.get_text(strip=True) for term in page.select("#plans dt")], ["月度", "年度", "永久"])
+        self.assertEqual(
+            [element.get("id") or element.get("data-auth") for element in page.select("main [data-auth], #plans, #contactEmail")],
+            ["login", "plans", "contactEmail"],
+        )
+        form = page.select_one('dialog#authDialog[aria-labelledby="authTitle"] form#authForm')
+        self.assertIsNotNone(form)
+        self.assertIsNotNone(form.select_one('input#username[autocomplete="username"][required]'))
+        self.assertIsNotNone(form.select_one('input#password[type="password"][autocomplete="current-password"][required]'))
+        self.assertIsNotNone(form.select_one('button#authSubmit[type="submit"]'))
+        self.assertIsNotNone(form.select_one('button#closeAuth[type="button"]'))
 
-        self.assertLess(landing.index('id="features"'), landing.index('id="usage"'))
-        self.assertLess(landing.index('id="usage"'), landing.index('id="plans"'))
-        self.assertIn("在「我的监控 → 管理订阅」输入 SteamID64", landing)
-        self.assertIn("首次扫描会建立库存记录", landing)
-        self.assertIn("打开每日看板，选择日期和扫描轮次", landing)
-        self.assertIn("展开新增饰品，即可查看加仓账号和件数", landing)
-        steps = BeautifulSoup(landing, "html.parser").select("#usage article h3")
-        self.assertEqual([h.get_text(strip=True) for h in steps], ["添加第一个监控", "查看本轮加仓"])
-
-    def test_landing_has_a_dashboard_link_in_header_and_hero_for_returning_users(self):
-        anonymous = self.client.get("/")
-        self.assertNotIn('>获取套餐</a>', anonymous.get_data(as_text=True))
-        self.assertIn('data-auth="login">登录进入平台', anonymous.get_data(as_text=True))
-        self.assertNotIn('data-dashboard-entry href=', anonymous.get_data(as_text=True))
+    def test_landing_has_one_primary_entry_for_each_login_state(self):
+        anonymous = BeautifulSoup(self.client.get("/").get_data(as_text=True), "html.parser")
+        self.assertEqual(len(anonymous.select("[data-auth]")), 1)
+        self.assertIsNotNone(anonymous.select_one('.landing-entry button[data-auth="login"]'))
+        self.assertIsNone(anonymous.select_one('[data-dashboard-entry], a[href="/app/dashboard"]'))
         self.login()
         returning = self.client.get("/")
-        self.assertEqual(returning.get_data(as_text=True).count('data-dashboard-entry href="/app/dashboard"'), 2)
-        self.assertNotIn('data-auth="login">', returning.get_data(as_text=True))
+        member = BeautifulSoup(returning.get_data(as_text=True), "html.parser")
+        self.assertIsNone(member.select_one("[data-auth]"))
+        entries = member.select(".landing-entry a[data-dashboard-entry]")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["href"], "/app/dashboard")
+        self.assertTrue(entries[0].get_text(strip=True))
+        # A linked wordmark is not a second call to action.
+        for link in member.select("a[data-dashboard-entry]"):
+            self.assertEqual(link["href"], "/app/dashboard")
+            self.assertTrue(link is entries[0] or link.find_parent("h1") is not None)
         self.assertTrue(returning.cache_control.private)
         self.assertTrue(returning.cache_control.no_store)
         self.assertIn("Cookie", returning.vary)

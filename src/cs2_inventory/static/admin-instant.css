@@ -15,4 +15,3 @@
 #queryView .query-result h4{margin:0;font-size:16px}#queryView .query-result p{margin:5px 0}
 .instant-result-actions a{align-content:center;color:var(--blue);text-underline-offset:3px}
 @media(max-width:560px){.instant-problems .instant-row-fix,#instantPreview summary{min-height:44px}.instant-heading>div{flex:1}.instant-submit .meta{display:none}}
-.instant-history{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);text-underline-offset:3px}

@@ -28,9 +28,8 @@ class Config:
     PERMANENT_SESSION_LIFETIME = 86400
     MAX_TARGETS = int(os.getenv("CS2_MAX_TARGETS", "100"))
     PAGE_SIZE = 20
-    # Keep one extra day so the newest snapshot can always be compared with
-    # the seven-day baseline.
-    SNAPSHOT_RETENTION_DAYS = 8
+    # 48 小时全量，之后按北京自然日保留基准。业务变化独立存档。
+    SNAPSHOT_RETENTION_DAYS = 30
     INVENTORY_MONTHLY_BUDGET = int(os.getenv("CS2_MONTHLY_BUDGET", "150000"))
     INVENTORY_DAILY_BUDGET = int(os.getenv("CS2_DAILY_BUDGET", "5000"))
     INVENTORY_RESERVE = int(os.getenv("CS2_INVENTORY_RESERVE", "30000"))

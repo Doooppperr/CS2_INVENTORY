@@ -2,9 +2,9 @@
 (() => {
  'use strict';
  const batchSize=6;
- function bind(root,{read,fmt,esc,detailPath,navigate}){
+ function bind(root,{read,fmt,esc,detailPath,navigate,personal=false}){
   let current=0,request,result,shown=batchSize,phase;
-  const id=Number(root.querySelector('.target-open').dataset.id);
+  const id=Number(root.querySelector('.target-open,.card-open').dataset.id);
   const panel=root.querySelector('.target-growth-detail'),buttons=[...root.querySelectorAll('[data-growth-days]')];
   const button=days=>buttons.find(b=>Number(b.dataset.growthDays)===days);
   const numeric=(v)=>v==null?'—':String(v);
@@ -42,7 +42,7 @@
    request?.abort();const mine=request=new AbortController();current=days;shown=limit;result=null;mark();panel.hidden=false;
    phase='loading';panel.setAttribute('aria-busy','true');panel.textContent='正在读取加仓物品…';
    try{
-    const data=await read(`api/admin/targets/${id}/protected-additions?days=${days}`,{signal:mine.signal});
+    const data=await read(`api/${personal?'monitors':'admin/targets'}/${id}/protected-additions?days=${days}`,{signal:mine.signal});
     if(mine.signal.aborted||!root.isConnected)return;
     result=data;phase='ready';paint();
    }catch(e){

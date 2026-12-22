@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+from bs4 import BeautifulSoup
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash
 
@@ -313,7 +314,7 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse(protection["6"])
         self.assertNotIn("protected", json.dumps({key: value for key, value in unified.items() if not key.startswith("_")}))
 
-    def test_snapshot_diff_and_eight_day_prune(self):
+    def test_snapshot_diff_and_thirty_day_prune(self):
         with self.app.app_context():
             target = SteamTarget.query.first()
             first = store_snapshot(target, {"total_items": 1, "item_types": 1, "coverage": "ok", "elapsed_ms": 1, "errors": [], "_assets": [{"asset_key": "1", "name": "A", "amount": 1, "sources": []}]})
@@ -322,6 +323,9 @@ class PlatformTests(unittest.TestCase):
             db.session.commit()
             self.assertEqual(snapshot_diff(second, first)["added"], [{"name": "B", "count": 1}])
             first.scanned_at = utcnow() - timedelta(days=9)
+            db.session.commit()
+            self.assertEqual(prune_expired()['snapshots'], 0)
+            first.scanned_at = utcnow() - timedelta(days=31)
             db.session.commit()
             result = prune_expired()
             self.assertEqual(result["snapshots"], 1)
@@ -772,21 +776,22 @@ class PlatformTests(unittest.TestCase):
         self.assertIn("method:'DELETE'", html)
         self.assertNotIn("user-toggle", html)
 
-    def test_landing_has_labeled_inventory_example_and_shared_brand(self):
+    def test_landing_and_workspace_share_text_brand_without_demo_inventory(self):
         landing = self.client.get("/")
         self.assertEqual(landing.status_code, 200)
-        landing_html = landing.get_data(as_text=True)
-        self.assertIn("pixel-emblem", landing_html)
-        self.assertIn('id="previewTitle">交易保护新增', landing_html)
-        self.assertIn("数据示例", landing_html)
-        self.assertIn('class="preview-items"', landing_html)
-        self.assertNotIn("查看快照", landing_html)
+        page = BeautifulSoup(landing.get_data(as_text=True), "html.parser")
+        self.assertIsNone(page.select_one(".pixel-emblem, .pixel-svg, .inventory-preview, #previewTitle, .preview-items"))
+        self.assertNotIn("数据示例", page.get_text())
+        self.assertNotIn("查看快照", page.get_text())
 
         app = self.client.get("/app")
         self.assertEqual(app.status_code, 200)
-        app_html = app.get_data(as_text=True)
-        self.assertEqual(app_html.count('<span class="app-brand-mark">'), 2)
-        self.assertIn("pixel-emblem", app_html)
+        workspace = BeautifulSoup(app.get_data(as_text=True), "html.parser")
+        brand = workspace.select_one("#workspaceNavigation .workspace-brand")
+        self.assertIsNotNone(brand)
+        self.assertIsNone(brand.select_one(".pixel-emblem, .app-brand-mark"))
+        self.assertEqual(brand.get_text(strip=True), "0CD")
+        self.assertEqual(page.select_one("main h1").get_text(strip=True), brand.get_text(strip=True))
 
     def test_admin_can_open_any_target_snapshot_from_global_list(self):
         with self.app.app_context():

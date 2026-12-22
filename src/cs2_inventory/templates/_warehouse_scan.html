@@ -1,0 +1,66 @@
+<dialog class="warehouse-dialog" id="warehouseScan" aria-labelledby="warehouseScanTitle">
+  <div class="warehouse-dialog-content">
+    <header>
+      <h3 id="warehouseScanTitle">扫描频率</h3>
+      <button class="ghost" type="button" data-scan-close>关闭</button>
+    </header>
+    <form id="scanPlanForm">
+      <label for="scanMode">扫描计划</label>
+      <select id="scanMode">
+        <option value="default">仅基础三轮</option>
+        <option value="interval">按间隔加扫</option>
+        <option value="fixed">指定时间加扫</option>
+      </select>
+      <div id="scanIntervalGroup" hidden>
+        <label for="scanInterval">间隔（分钟）</label>
+        <input type="number" id="scanInterval" min="15" max="1440" step="1" list="scanIntervals" required>
+        <datalist id="scanIntervals">
+          <option value="15"></option><option value="30"></option><option value="60"></option>
+          <option value="120"></option><option value="180"></option><option value="360"></option>
+        </datalist>
+      </div>
+      <fieldset id="scanTimesGroup" hidden>
+        <legend>加扫时间（北京）</legend>
+        <div id="scanTimes"></div>
+        <button type="button" class="ghost" id="addScanTime">添加时间</button>
+      </fieldset>
+      <div id="scanDurationGroup" hidden>
+        <label for="scanDuration">持续时长</label>
+        <select id="scanDuration">
+          <option value="">长期</option>
+          <option value="120">2 小时</option>
+          <option value="360">6 小时</option>
+          <option value="720">12 小时</option>
+          <option value="1440">24 小时</option>
+          <option value="4320">3 天</option>
+          <option value="10080">7 天</option>
+        </select>
+      </div>
+      <div class="scan-plan-metrics">
+        <span>基础扫描</span><strong id="scanBaseTimes">07:00 · 14:00 · 21:00</strong>
+        <span>未来 24 小时加扫</span><strong id="scanEstimate">—</strong>
+        <span>预计额外用量</span><strong id="scanCredits">—</strong>
+        <span>下次加扫</span><strong id="scanNext">—</strong>
+        <span id="scanExpiryLabel" hidden>恢复默认</span><strong id="scanExpiry" hidden></strong>
+      </div>
+      <p role="status" id="scanPlanStatus"></p>
+      <button type="submit" id="scanSave" disabled>保存计划</button>
+    </form>
+  </div>
+</dialog>
+<dialog class="warehouse-dialog" id="warehouseResults" aria-labelledby="warehouseResultsTitle">
+  <div class="warehouse-dialog-content">
+    <header>
+      <h3 id="warehouseResultsTitle">加扫记录</h3>
+      <button class="ghost" type="button" data-scan-close>关闭</button>
+    </header>
+    <div id="warehouseResultControls">
+      <select id="warehouseResultTime" aria-label="加扫记录"></select>
+      <input id="warehouseResultQuery" type="search" placeholder="搜索饰品" aria-label="搜索加扫饰品">
+      <label><input type="checkbox" id="warehouseResultLocked">只看黄锁</label>
+    </div>
+    <p id="warehouseResultSummary" role="status"></p>
+    <div id="warehouseResultList"></div>
+    <button class="ghost" id="warehouseResultMore" type="button" hidden>显示更多</button>
+  </div>
+</dialog>

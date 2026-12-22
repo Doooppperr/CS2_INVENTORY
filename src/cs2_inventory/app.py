@@ -4,7 +4,7 @@ import json
 from datetime import datetime, time, timedelta, timezone
 
 from flask import Flask, abort, jsonify, render_template, request
-from sqlalchemy import func, or_, text
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash
 
@@ -75,7 +75,6 @@ from .services import (
     ensure_mutation_allowed,
     maintenance_active,
     monitor_public,
-    queue_job,
     quota_status,
     snapshot_diff,
     snapshot_public,
@@ -142,7 +141,16 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
     if config:
         app.config.from_mapping(config) if isinstance(config, dict) else app.config.from_object(config)
     app.config["STATE_DIR"].mkdir(parents=True, exist_ok=True)
+    from .admin_scans import admin_scans_bp
+    from .analysis import register_analysis
+    from .warehouse import register_warehouse
+    from .workspace import workspace
+
     db.init_app(app)
+    app.register_blueprint(workspace)
+    app.register_blueprint(admin_scans_bp)
+    register_warehouse(app)
+    register_analysis(app)
     with app.app_context():
         bootstrap_data()
 
@@ -294,11 +302,8 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
                 "latest_scan_at": None,
                 "entitlement": entitlement_public(user),
             })
-        query = Subscription.query.filter_by(user_id=user.id).join(SteamTarget).order_by(SteamTarget.created_at.desc())
-        search = request.args.get("q", "").strip()[:100]
-        if search:
-            query = query.filter(or_(SteamTarget.steamid.contains(search, autoescape=True),
-                SteamTarget.persona_name.contains(search, autoescape=True), Subscription.remark.contains(search, autoescape=True)))
+        from .warehouse import personal_warehouse_query, with_marks
+        query = personal_warehouse_query(user, request.args)
         page, pagination = canonical_pagination(query, per_page=app.config["PAGE_SIZE"])
         latest_scan_at = (
             db.session.query(func.max(SteamTarget.last_success_at))
@@ -316,7 +321,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
             ]
             latest_scan_at = max(visible_times) if visible_times else None
         return jsonify({
-            "items": [monitor_public(subscription, user) for subscription in pagination.items],
+            "items": with_marks([monitor_public(subscription, user) for subscription in pagination.items], user),
             "page": page,
             "pages": pagination.pages,
             "total": pagination.total,
@@ -427,7 +432,10 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         if not access:
             return jsonify({"error": "监控不存在"}), 404
         target, subscription = access
-        admin_view = user.role == "admin" and request.args.get("source") == "admin"
+        admin_view = (user.role == "admin" and request.args.get("source") == "admin") or (
+            can_inventory_diagnostics(user) and request.args.get("source") == "dashboard"
+            and "subscriber_id" in request.args
+        )
         if admin_view:
             try:
                 subscriber = detail_subscriber(request.args, target.id)
@@ -780,13 +788,9 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
     @app.post("/api/admin/targets/<int:target_id>/scan")
     @super_admin_required
     def admin_scan(user, target_id):
-        require_csrf()
-        target = db.session.get(SteamTarget, target_id)
-        if not target:
-            return jsonify({"error": "监控不存在"}), 404
-        job = queue_job(target, kind="manual", requested_by=user.id)
-        db.session.commit()
-        return jsonify({"job_id": job.id}), 202
+        from .admin_scans import run_now
+
+        return run_now(user, target_id)
 
     @app.post("/api/admin/query")
     @app.post("/api/admin/queries")

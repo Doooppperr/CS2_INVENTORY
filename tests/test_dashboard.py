@@ -244,7 +244,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(Snapshot.query.count(), 0)
 
     def test_storage_failure_keeps_consumed_credits(self):
-        job = ScanJob(target_id=self.target.id, steamid=self.target.steamid, kind="manual", status="running")
+        job = ScanJob(target_id=self.target.id, steamid=self.target.steamid, kind="daily", status="running")
         db.session.add(job)
         db.session.commit()
         result = {"coverage": {"status": "complete"}, "sources": {"steamwebapi:x": {"provider_requests": 1}}}
@@ -329,7 +329,8 @@ class DashboardTests(unittest.TestCase):
     def test_template_and_navigation_render(self):
         response = self.client.get('/app/dashboard')
         self.assertEqual(response.status_code, 200)
-        self.assertIn('每日库存看板', response.get_data(as_text=True))
+        self.assertIn('饰品分析', response.get_data(as_text=True))
+        self.assertIn('分轮明细', response.get_data(as_text=True))
         self.assertIn('/app/dashboard', self.client.get('/app').get_data(as_text=True))
 
     def test_backfill_is_idempotent_preserves_snapshots(self):
@@ -442,7 +443,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data["account_statuses"][0]["reason_codes"], ["pending"])
 
     def test_dashboard_uses_shared_theme_and_quality_controls(self):
-        html = self.client.get('/app/dashboard').get_data(as_text=True)
+        html = self.client.get('/app/dashboard?a_view=daily').get_data(as_text=True)
         self.assertIn('cs2-inventory-theme', html)
         self.assertIn(':root[data-theme="dark"]', html)
         self.assertIn('data-theme-selector', html)

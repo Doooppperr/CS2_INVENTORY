@@ -67,12 +67,26 @@ class DashboardAccessTests(unittest.TestCase):
         for endpoint in self.endpoints:
             self.assertEqual(self.client.get(endpoint+'?scope=all').status_code, 403)
             self.assertEqual(self.client.get(endpoint+'?scope=all&scope=mine').status_code, 403)
-            for query in (f'user_id={self.other.id}', f'target_id={self.foreign.id}', 'role=admin', 'scope=mine&scope=all'):
+            self.assertEqual(self.client.get(endpoint + f'?user_id={self.other.id}').status_code, 403)
+            for query in (f'target_id={self.foreign.id}', 'role=admin', 'scope=mine&scope=all'):
                 response = self.client.get(endpoint+'?'+query)
                 self.assertEqual(response.status_code, 200)
                 data = response.json
                 items = data.get('items', data.get('rankings', {}).get('increase', []))
                 self.assertEqual({a['target_id'] for item in items for a in item['accounts']}, {self.target.id})
+
+    def test_selected_customer_applies_to_every_report(self):
+        self.login(self.admin)
+        for endpoint in self.endpoints:
+            result = self.client.get(endpoint + f'?scope=all&user_id={self.other.id}')
+            self.assertEqual(result.status_code, 200)
+            self.assertIn('他人的共享目标备注', str(result.json))
+            self.assertEqual(self.client.get(endpoint + '?user_id=bad').status_code, 400)
+        self.assertEqual(self.client.get('/api/workspace/customers').status_code, 200)
+        self.assertEqual(self.client.get('/api/workspace/storage').status_code, 200)
+        self.login(self.other)
+        self.assertEqual(self.client.get('/api/workspace/customers').status_code, 403)
+        self.assertEqual(self.client.get('/api/workspace/storage').status_code, 403)
 
     def test_super_admin_defaults_all_even_without_subscriptions(self):
         self.login(self.admin)

@@ -1,13 +1,14 @@
 const T={private:"已私密",partial:"待核验",login:'\u767b\u5f55',ready:'\u5c31\u7eea',queued:'\u6392\u961f\u4e2d',running:'\u626b\u63cf\u4e2d',failed:'\u5931\u8d25',pending:'\u7b49\u5f85\u626b\u63cf',unknown:'\u672a\u77e5'};
 const params=new URLSearchParams(location.search),positiveInt=(value,fallback=1)=>{const parsed=Number.parseInt(value,10);return Number.isInteger(parsed)&&parsed>0?parsed:fallback},validAdminSection=value=>['overview','users','targets'].includes(value)?value:'overview';
 const queryRecordId=value=>Number.isSafeInteger(Number(value)) && Number(value)>0?Number(value):0;
-const state={historyJob:queryRecordId(params.get('job')),historyFocus:queryRecordId(params.get('focus_job')),csrf:'',user:null,page:positiveInt(params.get('page')),pages:1,currentView:'monitors',currentTarget:null,detail:null,comparison:null,detailSource:['admin','dashboard'].includes(params.get('source'))?params.get('source'):'monitors',queryHistoryPage:positiveInt(params.get('query_page')),adminSection:validAdminSection(params.get('section')),adminUserPage:positiveInt(params.get('user_page')),adminUserPages:1,adminUserQuery:params.get('user_q')||'',adminUserState:params.get('user_state')||'',adminUserTask:['create','codes'].includes(params.get('user_task'))?params.get('user_task'):'list',adminTargetPage:positiveInt(params.get('target_page')),adminTargetPages:1,adminTargetQuery:params.get('target_q')||'',adminOrder:['recent_scan','subscribers'].includes(params.get('order'))?params.get('order'):'newest',adminFailedBatch:params.get('failed_batch'),adminSubscriber:params.get('subscriber_id'),resetUserId:null,remarkTargetId:null};
+const state={historyJob:queryRecordId(params.get('job')),historyFocus:queryRecordId(params.get('focus_job')),csrf:'',user:null,page:positiveInt(params.get('page')),pages:1,currentView:'monitors',currentTarget:null,detail:null,comparison:null,detailSource:['admin','dashboard'].includes(params.get('source'))?params.get('source'):'monitors',queryHistoryPage:positiveInt(params.get('query_page')),adminSection:validAdminSection(params.get('section')),adminUserPage:positiveInt(params.get('user_page')),adminUserPages:1,adminUserQuery:params.get('user_q')||'',adminUserState:params.get('user_state')||'',adminUserTask:['create','codes'].includes(params.get('user_task'))?params.get('user_task'):'list',adminTargetPage:positiveInt(params.get('target_page')),adminTargetPages:1,adminTargetQuery:params.get('target_q')||'',adminOrder:['recent_scan','subscribers'].includes(params.get('order'))?params.get('order'):'newest',adminFailedBatch:params.get('failed_batch'),adminSubscriber:params.get('subscriber_id')??params.get('user_id'),resetUserId:null,remarkTargetId:null};
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const detailMatch=location.pathname.match(/\/(?:app\/)?monitors\/(\d+)\/?$/);let basePath=location.pathname.replace(/(?:app\/)?monitors\/\d+\/?$/,'').replace(/app\/?$/,'');if(!basePath.endsWith('/'))basePath+='/';const appUrl=path=>basePath+String(path).replace(/^\//,''),consoleUrl=path=>{const value=String(path||'').replace(/^\//,'');return appUrl(value.startsWith('?')?`app${value}`:`app/${value}`)};
 async function api(path,options={}){options.headers={...(options.headers||{}),'X-CSRF-Token':state.csrf};if(options.body&&!options.headers['Content-Type'])options.headers['Content-Type']='application/json';const r=await fetch(appUrl(path),options);const d=await r.json().catch(()=>({error:'\u54cd\u5e94\u683c\u5f0f\u9519\u8bef'}));if(!r.ok)throw Object.assign(new Error(d.error||`\u8bf7\u6c42\u5931\u8d25 ${r.status}`),{status:r.status});return d}
 function fmt(v){return v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'--'}function statusText(s){return T[s]||s||T.unknown}function toast(text,ok=true){const e=$('toast');e.textContent=text;e.className=`toast ${ok?'ok':'bad'}`;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.classList.add('hidden'),3200)}function msg(text,ok=false){$('message').className=ok?'success':'error';$('message').textContent=text||''}async function busy(b,text,fn){const old=b.textContent;b.disabled=true;b.textContent=text;try{return await fn()}finally{b.disabled=false;b.textContent=old}}
-function rootStateUrl(view=state.currentView){const next=new URLSearchParams();next.set('view',view);if(['monitors','subscriptions'].includes(view)){next.set('page',String(state.page));const q=$('monitorSearch').value;if(q)next.set('q',q);}else if(view==='queryHistory'){return historyUrl(state.queryHistoryPage,state.historyJob,state.historyFocus);}else{next.set('section',state.adminSection);if(state.adminSection==='users'){if(state.adminUserTask!=='list')next.set('user_task',state.adminUserTask);if(state.adminUserTask==='codes')codeHistory.urlFields(next);if(state.adminUserQuery)next.set('user_q',state.adminUserQuery);if(state.adminUserState)next.set('user_state',state.adminUserState);next.set('user_page',String(state.adminUserPage))}if(state.adminSection==='targets'){next.set('target_page',String(state.adminTargetPage));targetScopeFields(next);if(state.adminTargetQuery)next.set('target_q',state.adminTargetQuery)}}return consoleUrl(`?${next}`)}function syncRootUrl(){
+function rootStateUrl(view=state.currentView){const next=new URLSearchParams();next.set('view',view);if(['monitors','subscriptions'].includes(view)){next.set('page',String(state.page));warehouse.fields(next,false);const q=$('monitorSearch').value;if(q)next.set('q',q);}else if(view==='queryHistory'){return historyUrl(state.queryHistoryPage,state.historyJob,state.historyFocus);}else if(view==='admin'){next.set('section',state.adminSection);if(state.adminSection==='users'){if(state.adminUserTask!=='list')next.set('user_task',state.adminUserTask);if(state.adminUserTask==='codes')codeHistory.urlFields(next);if(state.adminUserQuery)next.set('user_q',state.adminUserQuery);if(state.adminUserState)next.set('user_state',state.adminUserState);next.set('user_page',String(state.adminUserPage))}if(state.adminSection==='targets'){next.set('target_page',String(state.adminTargetPage));targetScopeFields(next);if(state.adminTargetQuery)next.set('target_q',state.adminTargetQuery)}}return consoleUrl(`?${next}`)}function syncRootUrl(){
  if(detailMatch)return;
- const url=rootStateUrl(),saved=history.state?.inventoryList;
+ const anchor=state.currentView==='admin'&&state.adminSection==='overview'&&location.hash==='#diskUsage'?'#diskUsage':'';
+ const url=rootStateUrl()+anchor,saved=history.state?.inventoryList;
  history.replaceState({...history.state,inventoryList:saved?.url===url?saved:null},'',url);
 }
 // 每个历史条目独立保存位置；详情返回凭据仅在当前标签页内有效。
@@ -69,7 +70,7 @@ async function restoreListPosition(){
  if(validListReturn(saved)&&saved.url===rootStateUrl()){
   // 必须等列表和布局完成；加载期间用户已滚动时不抢夺位置。
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  let link=Number.isSafeInteger(saved.focusTarget)?$('adminTargets').querySelector('.target-open[data-id="'+saved.focusTarget+'"]'):null;
+  let link=Number.isSafeInteger(saved.focusTarget)?document.querySelector('.target-open[data-id="'+saved.focusTarget+'"],.card-open[data-id="'+saved.focusTarget+'"]'):null;
   if(!listRestoreCancelled&&link&&saved.growth)link=await AdminTargetGrowth.resume(link.closest('article'),saved.growth)||link;
   if(!listRestoreCancelled){link?.focus({preventScroll:true});window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});history.replaceState({...history.state,inventoryList:saved},'',saved.url);}
  }
@@ -78,6 +79,7 @@ async function restoreListPosition(){
 addEventListener('pageshow',event=>{if(event.persisted&&'scrollRestoration' in history)history.scrollRestoration='auto';});
 function adminHeading(){
  const title={overview:'运行概况',targets:'全部监控',users:{list:'客户与权益',create:'创建客户',codes:'续期码管理'}[state.adminUserTask]}[state.adminSection];
+ $('workspaceTitle').classList.toggle('detail-sr-title', ['overview','users','targets'].includes(state.adminSection));
  $('workspaceTitle').textContent=title;document.title=title+' · 管理后台 · CS2 Inventory';
 }
 function showAdminSection(section){state.adminSection=validAdminSection(section);if(state.currentView==='admin')adminHeading();['overview','users','targets'].forEach(name=>{const active=name===state.adminSection;$(`admin${name[0].toUpperCase()+name.slice(1)}Page`).classList.toggle('hidden',!active);const tab=$(`admin${name[0].toUpperCase()+name.slice(1)}Tab`);tab.classList.toggle('active',active);tab.classList.toggle('ghost',!active);if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current')})}
@@ -88,13 +90,16 @@ function showView(v){
   if(name==='subscriptions')continue;
   $(id).classList.toggle('hidden',name==='monitors'?!['monitors','subscriptions'].includes(v):v!==name);
  }
- $('subscriptionTools').classList.toggle('hidden',v!=='subscriptions');
+ warehouse.showAdd(v==='subscriptions');
  $('inventoryHeading').textContent=v==='subscriptions'?'订阅列表':'库存概览';
  const inAdmin=['admin','query','queryHistory'].includes(v)||(v==='detail'&&state.detailSource==='admin');
- $('mainTabs').classList.toggle('hidden',!['monitors','subscriptions'].includes(v));
+ $('mainTabs').classList.add('hidden');
  $('adminNav').classList.toggle('hidden',!inAdmin||v==='detail');
- window.WorkspaceNavigation.activate(v==='detail'&&state.detailSource==='dashboard'?'dashboard':inAdmin?'admin':'monitors');
- $('workspaceTitle').classList.toggle('detail-sr-title',['detail','monitors','subscriptions'].includes(v));
+ const isQuery=['query','queryHistory'].includes(v);
+ const isTarget=v==='admin'&&state.adminSection==='targets';
+ $('adminNav').dataset.mode=isQuery?'query':isTarget?'warehouse':'system';
+ window.WorkspaceNavigation.activate(v==='detail'&&state.detailSource==='dashboard'?'dashboard':isQuery?'query':isTarget?'monitors':inAdmin?'admin':'monitors');
+ $('workspaceTitle').classList.toggle('detail-sr-title',['detail','monitors','subscriptions','query','queryHistory'].includes(v));
  $('workspaceTitle').textContent=v==='detail'?'库存详情':inAdmin?'管理后台':'我的监控';
  if(v==='query')$('workspaceTitle').textContent='实时库存查询';
  if(v==='queryHistory')$('workspaceTitle').textContent='查询历史';
@@ -126,34 +131,43 @@ function monitorEmptyState(entitlement){
 const monitorClock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function monitorTime(value){return value?monitorClock.format(new Date(value)):'—';}
 function cardTime(value){return value?`<time class="meta" datetime="${esc(value)}" title="${esc(fmt(value))}">${esc(monitorTime(value))}</time>`:'';}
+
+function refreshWarehouses() {
+ if (state.currentView === 'admin') return loadAdmin();
+ if (state.currentView === 'detail') return;
+ return loadMonitors();
+}
+const warehouse = WarehouseList.bind({
+ api, state, esc, fmt, cardTime, consoleUrl, appUrl, params, toast,
+ pathFor: (id, admin) => admin ? targetDetailPath(id) : `monitors/${id}?source=monitors&page=${state.page}`,
+ adminLink: (id, href, name) => `<a class="outline-primary target-open" href="${href}" data-id="${id}" aria-label="查看${name}的库存">${name}</a>`,
+ navigate: navigateToInventory, refresh: refreshWarehouses, remark: openRemark,
+ resetPage(admin) {
+  if (admin) state.adminTargetPage=1;
+  else state.page=1;
+  refreshWarehouses().catch(error=>toast(error.message,false));
+ }
+});
 let monitorRead=0;
 async function loadMonitors(){
  const serial=++monitorRead,term=$('monitorSearch').value;
- const d=await api(`api/monitors?page=${state.page}&q=${encodeURIComponent(term)}`);
+ const query = new URLSearchParams({page: state.page, q: term});
+ warehouse.fields(query, false);
+ const d=await api(`api/monitors?${query}`);
  if(serial!==monitorRead || term!==$('monitorSearch').value || !['monitors','subscriptions'].includes(state.currentView))return;
- state.page=d.page;state.pages=Math.max(1,d.pages);state.monitors=d.items;renderEntitlement(d.entitlement);syncRootUrl();
+ state.page=d.page;state.pages=Math.max(1,d.pages);state.monitors=d.items;state.user.entitlement=d.entitlement;renderEntitlement(d.entitlement);syncRootUrl();
  $('myCount').textContent=d.entitlement.monitor_count??d.total;
- $('monitorMatches').hidden=!term.trim();$('monitorMatches').textContent=term.trim()?`匹配 ${d.total} 个`:'';
+ $('monitorMatches').hidden=!term.trim()&&!query.has('tag')&&!query.has('warehouse_filter');
+ $('monitorMatches').textContent=`匹配 ${d.total} 个`;
  $('lastScan').textContent=monitorTime(d.latest_scan_at);$('lastScan').title=fmt(d.latest_scan_at);
  $('pageLabel').parentElement.hidden=state.pages<=1;
  $('pageLabel').textContent=`${state.page} / ${state.pages}`;$('prev').disabled=state.page<=1;$('next').disabled=state.page>=state.pages;
- $('monitorList').innerHTML=d.items.length?d.items.map(x=>{
-  const sections=x.inventory_sections||{},protectedSection=sections.protected||{},other=sections.other||{};
-  const same=protectedSection.updated_at && protectedSection.updated_at===other.updated_at && protectedSection.updated_at===x.last_complete_snapshot_at;
-  const focus=new URLSearchParams({focus_account:x.id,group:'accounts'});
-  return `<article class="inventory-card"><div class="card-title"><div><h3>${esc(x.remark||x.persona_name||x.steamid)}</h3><span class="meta">${esc(x.steamid)}</span></div><a class="card-round" aria-label="${esc((x.remark||x.persona_name||x.steamid)+'的本轮新增')}" href="${esc(consoleUrl('dashboard')+'?'+focus)}">本轮新增 →</a></div>
-   <div class="protection-count"><span class="protection-label">当前交易保护</span><strong>${protectedSection.total_items??'—'} <small>件</small></strong><div class="protection-growth">${[['7','七日内新增'],['1','1日内新增']].map(([days,label])=>{const value=x.protected_additions?.[days];return `<div><span>${label}</span><b>${Number.isInteger(value)&&value>=0?`+${value}`:'—'}</b></div>`}).join('')}</div>${same?'':cardTime(protectedSection.updated_at)}</div>
-   <div class="card-metrics"><div><span>其他可见物品</span><b>${other.total_items??'—'}</b>${same?'':cardTime(other.updated_at)}</div><div><span>最近完整库存</span><b>${x.total_items??'—'} <small>件 / ${x.item_types??'—'} 种</small></b>${same?'':cardTime(x.last_complete_snapshot_at)}</div></div>
-   <div class="card-actions">${same?`<span class="card-stamp">更新 ${cardTime(protectedSection.updated_at)}</span>`:''}<button class="card-open" data-id="${x.id}">查看库存</button>${state.currentView==='subscriptions'?`<button class="ghost remark-edit" data-id="${x.id}">备注</button>`:''}${state.user.can_query_inventory?`<button class="ghost card-scan" data-id="${x.id}">立即扫描</button>`:''}</div></article>`;
- }).join(''):monitorEmptyState(d.entitlement);
+ warehouse.render(d, false, monitorEmptyState(d.entitlement));
  const emptyAction=$('monitorEmptyAction');
  if(emptyAction)emptyAction.onclick=async()=>{
   if($('monitorSearch').value.trim()){$('monitorSearch').value='';state.page=1;await loadMonitors();$('monitorSearch').focus();}
-  else{await rootView('subscriptions');$('steamid').focus();}
+  else warehouse.showAdd(true);
  };
- $('monitorList').querySelectorAll('.card-open').forEach(b=>b.onclick=()=>navigateToInventory(`monitors/${b.dataset.id}?source=monitors&page=${state.page}`));
- $('monitorList').querySelectorAll('.remark-edit').forEach(b=>b.onclick=()=>{const x=d.items.find(x=>x.id===Number(b.dataset.id));openRemark(x.id,x.steamid,x.remark)});
- $('monitorList').querySelectorAll('.card-scan').forEach(b=>b.onclick=()=>busy(b,'提交中',async()=>{try{await api(`api/admin/targets/${b.dataset.id}/scan`,{method:'POST'});toast('扫描已进入队列')}catch(e){toast(e.message,false)}}));
 }
 async function openDetail(id){
   const first=state.currentTarget!==id, retrying=document.activeElement===$('retryDetail');
@@ -161,7 +175,12 @@ async function openDetail(id){
   if(first){$('detailTitle').textContent='当前库存';$('detailFeedback').hidden=false;$('detailNotice').textContent='正在读取库存…';}
   $('retryDetail').disabled=true;
   let d;
-  try{d=await api(`api/monitors/${id}${state.detailSource==='admin'?'?'+new URLSearchParams(state.adminSubscriber===null?{source:'admin'}:{source:'admin',subscriber_id:state.adminSubscriber}):''}`);}
+  const context = new URLSearchParams();
+  if (state.detailSource === 'admin' || state.detailSource === 'dashboard') {
+    context.set('source', state.detailSource);
+    if (state.adminSubscriber !== null) context.set('subscriber_id', state.adminSubscriber);
+  }
+  try{d=await api(`api/monitors/${id}${context.size ? '?' + context : ''}`);}
   catch(error){
     const removed=error.status===404;
     if(first||removed){$('detailData').hidden=true;$('deleteMonitor').classList.add('hidden');$('detailTitle').textContent=removed?'监控对象不可用':'库存尚未载入';$('detailMeta').textContent='';}
@@ -170,7 +189,7 @@ async function openDetail(id){
     $('retryDetail').hidden=removed;return;
   }finally{$('retryDetail').disabled=false;}
   state.currentTarget=id;state.detail=d;$('detailData').hidden=false;$('detailFeedback').hidden=true;$('retryDetail').hidden=true;
-  $('deleteMonitor').classList.toggle('hidden',state.detailSource!=='monitors');const m=d.monitor;
+  $('deleteMonitor').classList.toggle('hidden',state.detailSource!=='monitors');const m=d.monitor;warehouse.addDetailControls(m);
   $('detailTitle').textContent=m.remark||m.persona_name||m.label;document.title=$('detailTitle').textContent+' · 库存详情 · CS2 Inventory';
   $('detailMeta').textContent=[m.remark&&m.persona_name!==m.remark?m.persona_name:null,m.steamid!==$('detailTitle').textContent?m.steamid:null].filter(Boolean).join(' · ');
   const show=!!state.user.can_view_inventory_diagnostics;$('detailQuality').classList.toggle('hidden',!show);
@@ -297,6 +316,7 @@ function renderUsers(d){
  }
 }
 function targetScopeFields(query){
+ warehouse.fields(query,true);
  if(state.adminOrder!=='newest')query.set('order',state.adminOrder);
  if(state.adminFailedBatch!==null)query.set('failed_batch',state.adminFailedBatch);
  if(state.adminSubscriber!==null)query.set('subscriber_id',state.adminSubscriber);
@@ -327,44 +347,12 @@ function targetDetailPath(id){
  list.delete('view');list.set('source','admin');
  return `monitors/${id}?${list}`;
 }
-function adminTargetCard(x){
- const title=x.label,remarks=x.remarks||[],term=state.adminTargetQuery.trim().toLocaleLowerCase();
- const matched=term&&remarks.find(r=>r.remark!==title&&r.remark.toLocaleLowerCase().includes(term));
- const {protected:locked={}}=x.inventory_sections||{},detail=targetDetailPath(x.id);
- const adminStatus=state.user.can_view_inventory_diagnostics&&x.scan_label;
- return `<article class="inventory-card admin-target-card" aria-labelledby="target-name-${x.id}">
-  <div class="target-identity"><header class="admin-target-heading"><div><h4 id="target-name-${x.id}">${esc(title)}</h4>
-   ${x.persona_name&&x.persona_name!==title?`<div class="target-nickname">Steam 昵称：${esc(x.persona_name)}</div>`:''}
-   ${title!==x.steamid?`<span class="target-steamid">${esc(x.steamid)}</span>`:''}</div>
-   ${adminStatus?`<span class="target-state">${esc(adminStatus)}</span>`:''}</header>
-  ${state.adminOrder==='recent_scan'?`<div class="target-sorted-time">${targetOrderTimeField==='last_scan_at'?'上次扫描':'最近成功扫描'} ${cardTime(x[targetOrderTimeField])||'尚无记录'}</div>`:''}
-  ${matched?`<div class="target-match">匹配备注：${esc(matched.remark)}</div>`:''}
-  </div><div class="target-readout"><div class="target-metrics"><div class="target-protected" data-metric="protected"><span>当前交易保护</span><strong>${locked.total_items??'—'} <small>件</small></strong>
-   ${cardTime(locked.updated_at)||(locked.total_items==null?'<small class="target-not-read">暂无记录</small>':'')}</div><div data-metric="stock"><span>最近完整库存</span><strong>${x.total_items??'—'} <small>件</small></strong>${cardTime(x.last_complete_snapshot_at)||(x.total_items==null?'<small class="target-not-read">暂无完整记录</small>':'')}</div></div>
-  <div class="target-growth" role="group" aria-label="查看交易保护新增物品">${[['1','1日内新增'],['7','7日内新增']].map(([days,label])=>{const n=x.protected_additions?.[days];return `<button type="button" class="ghost growth-window" data-growth-days="${days}" aria-expanded="false" aria-controls="target-growth-${x.id}">${label} <b>${n==null?'—':'+'+n}</b><span aria-hidden="true">⌄</span></button>`;}).join('')}</div><div class="target-growth-detail" id="target-growth-${x.id}" aria-label="加仓物品" aria-live="polite" hidden></div>
-  </div>${remarks.length?`<details class="target-aliases"><summary>${x.subscriber_count} 人订阅 · ${remarks.length} 条备注</summary><dl>${remarks.map(r=>`<div><dt>${esc(r.username)}</dt><dd>${esc(r.remark)}</dd></div>`).join('')}</dl></details>`:`<p class="target-subs">${x.subscriber_count} 人订阅</p>`}
-  <div class="target-actions"><a class="outline-primary target-open" href="${esc(consoleUrl(detail))}" data-id="${x.id}" aria-label="查看${esc(title)}的库存">查看库存 <span aria-hidden="true">→</span></a>
-   <details class="target-options"><summary aria-label="管理${esc(title)}">管理</summary><div>${state.user.can_query_inventory?`<button type="button" class="ghost target-scan" data-id="${x.id}">立即扫描</button>`:''}
-   <button type="button" class="ghost target-delete" data-id="${x.id}">删除目标</button></div></details></div>
- </article>`;
-}
 function renderTargets(d){
  targetScopeInfo=d.scope;showTargetScope();targetOrderTimeField=d.order_time_field||(state.user.can_view_inventory_diagnostics?'last_scan_at':'last_success_at');
  $('adminTargetOrder').querySelector('[value="recent_scan"]').textContent=targetOrderTimeField==='last_scan_at'?'最近扫描':'最近成功扫描';
  const root=$('adminTargets');$('adminTargetStatus').textContent=d.total?`共 ${d.total} 个目标`:state.adminTargetQuery?'没有匹配的目标':state.adminFailedBatch!==null||state.adminSubscriber!==null?'此范围内没有监控目标':'还没有监控目标';
  $('targetPageLabel').parentElement.hidden=state.adminTargetPages<=1;$('targetPageLabel').textContent=`${state.adminTargetPage} / ${state.adminTargetPages}`;$('targetPrev').disabled=state.adminTargetPage<=1;$('targetNext').disabled=state.adminTargetPage>=state.adminTargetPages;
- root.innerHTML=d.items.map(adminTargetCard).join('');
- AdminTargetGrowth.attach(root.querySelectorAll('article'),{read:api,fmt,esc,detailPath:id=>consoleUrl(targetDetailPath(id)),navigate:(id,name,progress)=>{
-  const filters=new URLSearchParams({protected:'1',item:name});navigateToInventory(targetDetailPath(id)+'&'+filters,id,progress);
- }});
- for(const link of root.querySelectorAll('.target-open'))link.onclick=e=>{
-  if(e.button||e.ctrlKey||e.shiftKey||e.metaKey||e.altKey)return;
-  e.preventDefault();navigateToInventory(targetDetailPath(link.dataset.id),Number(link.dataset.id));
- };
- for(const b of root.querySelectorAll('.target-scan'))b.onclick=()=>busy(b,'提交中',async()=>{try{await api(`api/admin/targets/${b.dataset.id}/scan`,{method:'POST'});toast('扫描任务已进入队列');await loadAdmin()}catch(e){toast(e.message,false)}});
- for(const b of root.querySelectorAll('.target-delete'))b.onclick=()=>{const target=d.items.find(x=>String(x.id)===b.dataset.id);
-  if(confirm(`删除「${target.label}」及其全部订阅和快照？`))busy(b,'删除中',async()=>{try{await api(`api/admin/targets/${b.dataset.id}`,{method:'DELETE'});toast('监控目标已删除');await loadAdmin()}catch(e){toast(e.message,false)}});
- };
+ warehouse.render(d,true);
 }
 const codeHistory=AdminCodeHistory.bind({params,read:api,sync:syncRootUrl,esc,fmt,
  active:()=>state.currentView==='admin'&&state.adminSection==='users'&&state.adminUserTask==='codes',
@@ -384,7 +372,7 @@ $('subscriptionTools').onsubmit=async event=>{
  if(!steamid){msg('请填入 17 位 SteamID64，或含 /profiles/ 的个人主页链接');field.focus();return;}
  await busy(button,'正在添加…',async()=>{try{
   const d=await api('api/monitors',{method:'POST',body:JSON.stringify({steamid})});
-  field.value='';state.page=1;$('monitorSearch').value='';
+  field.value='';state.page=1;$('monitorSearch').value='';warehouse.resetFilters();warehouse.showAdd(false);
   await loadMonitors();msg(d.job_id?'已添加，首次扫描已进入队列':'已添加，已使用最近一次库存记录',true);
  }catch(e){msg(e.message)}});
  button.disabled=field.disabled;
@@ -393,7 +381,7 @@ $('prev').onclick=async()=>{if(state.page>1){state.page--;syncRootUrl();await lo
 $('itemSearch').oninput=resetInventoryList;$('protectedOnly').onchange=resetInventoryList;$('itemSort').onchange=resetInventoryList;
 $('itemMore').onclick=()=>{inventoryLimit+=inventoryPageSize;renderItems(true);};
 $('clearItemFilters').onclick=()=>{$('itemSearch').value='';$('protectedOnly').checked=false;resetInventoryList();$('itemSearch').focus();};$('compareSwitch').querySelectorAll('button').forEach(b=>b.onclick=()=>loadComparison(Number(b.dataset.days)));
-$('userPrev').onclick=async()=>{if(state.adminUserPage>1){state.adminUserPage--;syncRootUrl();await loadAdmin()}};$('userNext').onclick=async()=>{if(state.adminUserPage<state.adminUserPages){state.adminUserPage++;syncRootUrl();await loadAdmin()}};$('targetPrev').onclick=async()=>{if(state.adminTargetPage>1){state.adminTargetPage--;syncRootUrl();await loadAdmin()}};$('targetNext').onclick=async()=>{if(state.adminTargetPage<state.adminTargetPages){state.adminTargetPage++;syncRootUrl();await loadAdmin()}};$('createUserForm').onsubmit=async e=>{e.preventDefault();await busy($('createUser'),'...',async()=>{try{await api('api/admin/users',{method:'POST',body:JSON.stringify({username:$('newUsername').value.trim(),password:$('newPassword').value,plan:$('newPlan').value,monitor_limit:Number($('newLimit').value)})});state.adminUserQuery=$('newUsername').value.trim();state.adminUserState=$('adminUserState').value='';state.adminUserPage=1;state.adminUserTask='list';adminTools.setUserSearch(state.adminUserQuery);$('newUsername').value='';$('newPassword').value='';toast('\u5ba2\u6237\u8d26\u6237\u5df2\u521b\u5efa');await loadAdmin()}catch(x){toast(x.message,false)}})};$('passwordCancel').onclick=()=>$('passwordDialog').close();$('passwordResetForm').onsubmit=async e=>{e.preventDefault();await busy($('passwordConfirm'),'...',async()=>{try{await adminPatch(state.resetUserId,{new_password:$('adminNewPassword').value});const row=$('users').querySelector(`tr[data-customer="${state.resetUserId}"]`);if(row)row.querySelector('.customer-action-result').textContent='密码已重置';$('passwordDialog').close();toast('密码已重置');}catch(x){toast(x.message,false)}})};$('remarkCancel').onclick=()=>$('remarkDialog').close();$('remarkForm').onsubmit=async e=>{e.preventDefault();await busy($('remarkSave'),'...',async()=>{try{await api(`api/monitors/${state.remarkTargetId}`,{method:'PATCH',body:JSON.stringify({remark:$('remarkInput').value})});$('remarkDialog').close();toast('\u5907\u6ce8\u5df2\u66f4\u65b0');await loadMonitors()}catch(x){toast(x.message,false)}})};{
+$('userPrev').onclick=async()=>{if(state.adminUserPage>1){state.adminUserPage--;syncRootUrl();await loadAdmin()}};$('userNext').onclick=async()=>{if(state.adminUserPage<state.adminUserPages){state.adminUserPage++;syncRootUrl();await loadAdmin()}};$('targetPrev').onclick=async()=>{if(state.adminTargetPage>1){state.adminTargetPage--;syncRootUrl();await loadAdmin()}};$('targetNext').onclick=async()=>{if(state.adminTargetPage<state.adminTargetPages){state.adminTargetPage++;syncRootUrl();await loadAdmin()}};$('createUserForm').onsubmit=async e=>{e.preventDefault();await busy($('createUser'),'...',async()=>{try{await api('api/admin/users',{method:'POST',body:JSON.stringify({username:$('newUsername').value.trim(),password:$('newPassword').value,plan:$('newPlan').value,monitor_limit:Number($('newLimit').value)})});state.adminUserQuery=$('newUsername').value.trim();state.adminUserState=$('adminUserState').value='';state.adminUserPage=1;state.adminUserTask='list';adminTools.setUserSearch(state.adminUserQuery);$('newUsername').value='';$('newPassword').value='';toast('\u5ba2\u6237\u8d26\u6237\u5df2\u521b\u5efa');await loadAdmin()}catch(x){toast(x.message,false)}})};$('passwordCancel').onclick=()=>$('passwordDialog').close();$('passwordResetForm').onsubmit=async e=>{e.preventDefault();await busy($('passwordConfirm'),'...',async()=>{try{await adminPatch(state.resetUserId,{new_password:$('adminNewPassword').value});const row=$('users').querySelector(`tr[data-customer="${state.resetUserId}"]`);if(row)row.querySelector('.customer-action-result').textContent='密码已重置';$('passwordDialog').close();toast('密码已重置');}catch(x){toast(x.message,false)}})};$('remarkCancel').onclick=()=>$('remarkDialog').close();$('remarkForm').onsubmit=async e=>{e.preventDefault();await busy($('remarkSave'),'...',async()=>{try{await api(`api/monitors/${state.remarkTargetId}`,{method:'PATCH',body:JSON.stringify({remark:$('remarkInput').value})});$('remarkDialog').close();toast('\u5907\u6ce8\u5df2\u66f4\u65b0');await refreshWarehouses()}catch(x){toast(x.message,false)}})};{
  const form=$('redeemCodeForm'),field=$('activationCode'),button=$('redeemCode'),feedback=$('activationFeedback'),receipt=$('activationReceipt');
  field.oninput=()=>{field.removeAttribute('aria-invalid');feedback.textContent='';receipt.textContent='';};
  form.onsubmit=async event=>{

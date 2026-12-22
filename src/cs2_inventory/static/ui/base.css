@@ -1,0 +1,30 @@
+@font-face{font-family:Geist;src:url(Geist-Variable.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+:root,:root[data-theme="light"]{
+ --bg:#fff;--panel:#fff;--panel2:#f6f6f6;--input:#f6f6f6;--text:#181818;--muted:#6a6a6a;
+ --line:#dedede;--row-border:#ececec;--accent:#94600b;--accent-wash:#f8f2e6;--blue:var(--accent);
+ --amber:var(--accent);--red:var(--text);--green:var(--text);--grid:var(--row-border);
+ --button-text:#fff;--hover:#f5f5f5;--active:#ededed;--focus:var(--accent);--summary:var(--panel2);
+ --protected-start:var(--accent-wash);--protected-end:var(--accent-wash);--protected-border:var(--accent-wash);
+ --protected-text:var(--accent);--protected-badge:var(--accent-wash);--protected-badge-text:var(--accent);
+ --ui-font:Geist,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+}
+:root[data-theme=dark]{
+ --bg:#141414;--panel:#141414;--panel2:#202020;--input:#242424;--text:#f3f3f3;--muted:#ababab;
+ --line:#414141;--row-border:#303030;--accent:#e2b766;--accent-wash:#332c20;--button-text:#181818;
+ --hover:#262626;--active:#303030;--blue:var(--accent);--red:var(--text);--green:var(--text);
+ --focus:var(--accent);--summary:var(--panel2);--amber:var(--accent);--grid:var(--row-border);
+ --protected-start:var(--accent-wash);--protected-end:var(--accent-wash);--protected-border:var(--accent-wash);
+ --protected-text:var(--accent);--protected-badge:var(--accent-wash);--protected-badge-text:var(--accent);
+}
+html{scroll-padding-top:104px}
+html body{background:var(--bg);background-image:none;font:400 14px/1.5 var(--ui-font);color:var(--text);letter-spacing:normal;font-variant-numeric:tabular-nums;margin:0}
+body :is(button,input,select,textarea){font-family:inherit;letter-spacing:normal}
+body :is(h1,h2,h3,h4){font:600 18px/1.45 var(--ui-font);color:var(--text);letter-spacing:normal;text-shadow:none}
+body main.shell{width:100%;max-width:1568px;margin:0 auto;padding:0 48px 48px;box-sizing:border-box}
+.ui-icon{box-sizing:border-box;width:24px;height:24px;padding:0;transform:scale(.75);display:inline-block;flex:0 0 24px;vertical-align:middle;color:inherit;overflow:visible;pointer-events:none}
+body .site-footer{margin:48px auto 24px;padding:0 24px;font:400 14px/1.5 var(--ui-font);color:var(--muted);border:0;background:none}
+body .site-footer a{color:inherit;text-decoration:none}
+body [hidden]{display:none!important}
+body :is(button,a,select,input,summary):focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+@media(max-width:1000px){body main.shell{padding:0 24px 32px}}
+@media(max-width:680px){body main.shell{padding:0 16px 24px}html{scroll-padding-top:160px}}

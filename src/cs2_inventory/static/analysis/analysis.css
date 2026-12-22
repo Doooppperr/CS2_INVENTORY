@@ -1,0 +1,256 @@
+@import url("./tables.css");
+@import url("./profiles.css");
+
+#inventoryAnalysis {
+  --an-text: var(--text);
+  --an-muted: var(--muted);
+  --an-accent: var(--accent);
+  --an-surface: var(--bg);
+  --an-control: var(--input);
+  --an-hover: var(--hover);
+  --an-line: var(--row-border);
+  --an-bar: #777;
+  --an-active: var(--accent-wash);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--an-text);
+  font: 400 14px/1.5 var(--ui-font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  scroll-margin-top: 20px;
+}
+[data-theme="dark"] #inventoryAnalysis { --an-bar: #999; }
+#inventoryAnalysis [hidden] { display: none !important; }
+#inventoryAnalysis :is(button, input, select, label, a) {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  box-shadow: none;
+  transform: none;
+  transition: color .15s, background-color .15s;
+}
+#inventoryAnalysis :is(button, a[href], select) { cursor: pointer; }
+#inventoryAnalysis :is(input, select) { width: auto; min-width: 0; }
+#inventoryAnalysis :is(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--an-accent);
+  outline-offset: 0;
+}
+#inventoryAnalysis :is(input, select, button) { min-height: 0; }
+#inventoryAnalysis :is(h1, h2) {
+  margin: 0;
+  color: var(--an-text);
+  font: 600 18px/1.5 var(--ui-font);
+  overflow-wrap: anywhere;
+}
+#inventoryAnalysis a[href]:is(:hover, :focus-visible),
+#inventoryAnalysis button:not(:disabled):is(:hover, :focus-visible) { color: var(--an-accent); }
+#inventoryAnalysis .an-muted, #inventoryAnalysis .an-zero { color: var(--an-muted); }
+#inventoryAnalysis .an-gold { color: var(--an-accent); }
+#inventoryAnalysis .an-state {
+  text-align: center;
+  margin: 0;
+  padding: 64px 16px;
+  color: var(--an-muted);
+}
+#inventoryAnalysis .an-state button { color: var(--an-accent); padding: 8px 12px; }
+#inventoryAnalysis .an-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  overflow-x: auto;
+  margin: 0 0 28px;
+  scrollbar-width: none;
+}
+#inventoryAnalysis .an-nav::-webkit-scrollbar { display: none; }
+#inventoryAnalysis .an-nav a {
+  position: relative;
+  flex: none;
+  padding: 12px 0;
+  color: var(--an-muted);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+#inventoryAnalysis .an-nav a[aria-current] { color: var(--an-text); font-weight: 600; }
+#inventoryAnalysis .an-nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 8px;
+  background-color: var(--an-accent);
+}
+#inventoryAnalysis .an-nav a:focus-visible { outline-offset: -2px; }
+#inventoryAnalysis .an-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 24px;
+}
+#inventoryAnalysis .an-tools :is(select, input[type=date]),
+#inventoryAnalysis .an-search input {
+  width: auto;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--an-control);
+}
+#inventoryAnalysis .an-tools select { max-width: 176px; }
+#inventoryAnalysis .an-end-date { display: inline-flex; }
+#inventoryAnalysis .an-search {
+  position: relative;
+  min-width: 176px;
+  display: flex;
+  align-items: center;
+  flex: 1 1 248px;
+  max-width: 360px;
+  margin-inline-start: auto;
+}
+#inventoryAnalysis .an-search .ui-icon {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+  color: var(--an-muted);
+}
+#inventoryAnalysis .an-search input { width: 100%; padding-left: 44px; }
+#inventoryAnalysis .an-search input::placeholder { color: var(--an-muted); opacity: 1; }
+#analysisOptions {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 100%;
+  width: min(440px, 84vw);
+  max-height: min(400px, 56vh);
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--an-surface);
+  border: 1px solid var(--an-line);
+  border-radius: 16px;
+}
+#inventoryAnalysis #analysisOptions a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+#inventoryAnalysis #analysisOptions a > span:last-child { color: var(--an-muted); white-space: nowrap; }
+#inventoryAnalysis #analysisOptions a:is(:hover, [aria-selected=true]) { background: var(--an-control); }
+#inventoryAnalysis .an-segment {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--an-control);
+}
+#inventoryAnalysis .an-segment button {
+  min-height: 36px;
+  padding: 4px 20px;
+  color: var(--an-muted);
+  font-weight: 500;
+}
+#inventoryAnalysis .an-segment button[aria-pressed=true] { background: var(--an-surface); color: var(--an-text); }
+#inventoryAnalysis .an-only-lock,
+#inventoryAnalysis .an-back,
+#inventoryAnalysis .an-tools [data-today] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#inventoryAnalysis .an-only-lock input { width: 16px; height: 16px; accent-color: var(--an-accent); }
+#inventoryAnalysis .an-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 16px 32px;
+  margin: 24px 0;
+}
+#inventoryAnalysis .an-metrics div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+#inventoryAnalysis .an-metrics dt { color: var(--an-muted); }
+#inventoryAnalysis .an-metrics dd { margin: 0; font-size: 18px; font-weight: 600; }
+#inventoryAnalysis .an-unit { color: var(--an-muted); font-size: 14px; font-weight: 400; margin-left: 4px; }
+#inventoryAnalysis .an-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+#inventoryAnalysis .an-icon-btn:not(:disabled):hover { background: var(--an-control); }
+#inventoryAnalysis .an-icon-btn:disabled { opacity: .32; cursor: default; }
+#inventoryAnalysis #analysisDialog {
+  width: min(920px, calc(100vw - 48px));
+  max-width: none;
+  padding: 0 32px 32px;
+  border: 0;
+  border-radius: 24px;
+  margin: auto;
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--an-text);
+  background: var(--an-surface);
+  box-shadow: none;
+}
+#analysisDialog::backdrop { background: rgb(0 0 0 / .28); }
+body:has(#analysisDialog[open]) { overflow: hidden; }
+#inventoryAnalysis .an-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--an-surface);
+  padding: 20px 0 12px;
+}
+#inventoryAnalysis .an-dialog-head h2:focus { outline: 0; }
+#inventoryAnalysis #analysisDialog .an-profile-head { margin: 0; }
+#inventoryAnalysis #analysisDialog .an-search { margin: 0 0 20px; }
+#inventoryAnalysis #analysisDialog .an-overflow { max-height: 52dvh; }
+@media (max-width: 760px) {
+  #inventoryAnalysis .an-nav { gap: 20px; margin-bottom: 20px; }
+  #inventoryAnalysis .an-nav a { font-size: 14px; }
+  #inventoryAnalysis .an-tools { gap: 8px; margin-bottom: 16px; }
+  #inventoryAnalysis .an-tools select { flex: 1 1 auto; max-width: none; }
+  #inventoryAnalysis .an-segment { flex: 1 1 auto; }
+  #inventoryAnalysis .an-segment button { flex: 1; padding-inline: 12px; white-space: nowrap; }
+  #inventoryAnalysis .an-end-date { flex: 1 1 auto; }
+  #inventoryAnalysis .an-end-date input[type=date] { width: 100%; }
+  #inventoryAnalysis .an-search { flex-basis: 100%; max-width: none; min-width: 0; }
+  #inventoryAnalysis #analysisOptions { width: 100%; }
+  #inventoryAnalysis .an-metrics { gap: 12px 24px; margin-block: 20px; }
+  #inventoryAnalysis .an-metrics div { flex-direction: column; gap: 4px; }
+  #inventoryAnalysis .an-metrics dd { font-size: 16px; }
+  #inventoryAnalysis #analysisDialog {
+    width: calc(100vw - 24px);
+    padding: 0 16px 20px;
+    border-radius: 20px;
+  }
+  #inventoryAnalysis .an-dialog-head { padding: 12px 0; }
+  #inventoryAnalysis .an-state { padding: 32px 8px; }
+}
+@media (max-width: 440px) {
+  #inventoryAnalysis .an-nav { gap: 8px; justify-content: space-between; }
+}

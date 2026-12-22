@@ -41,6 +41,7 @@
     changes.onmessage=event=>leaveWorkspace(event.data);
     addEventListener('pagehide',()=>changes.close(),{once:true});
     nav.querySelector('[data-workspace="admin"]').classList.toggle('hidden',user.role!=='admin');
+    window.MonitorScope?.init(user);
     activate(active);
     const url=path=>new URL(path,new URL(home,location.origin));
     async function request(path,options={}){

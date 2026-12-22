@@ -3,11 +3,14 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 
+from flask import Flask
 from sqlalchemy.exc import IntegrityError
 
 from .app import create_app
+from .config import Config
 from .database import db
 from .entitlements import cleanup_lifecycle, target_daily_eligible
+from .extra_scans import enqueue_extra_scans
 from .localization import repair_retained_snapshots
 from .models import ScanBatch, ScanJob, SteamTarget, utcnow
 from .scheduling import SCHEDULED_ROUNDS, scheduled_slot_key
@@ -61,12 +64,20 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "command",
-        choices=["init-db", "enqueue-daily", "prune", "cleanup-accounts", "worker-once", "localization-report", "repair-localized-names"],
+        choices=["init-db", "enqueue-daily", "extra-scan", "prune", "cleanup-accounts", "worker-once", "localization-report", "repair-localized-names"],
     )
     parser.add_argument("--apply", action="store_true", help="commit trusted localization repairs")
     args = parser.parse_args(argv)
     if args.command == "worker-once":
         worker_loop(once=True)
+        return 0
+    if args.command == "extra-scan":
+        # The per-minute timer only needs the migrated database. Avoid web bootstrap side effects.
+        timer = Flask(__name__)
+        timer.config.from_object(Config)
+        db.init_app(timer)
+        with timer.app_context():
+            print(enqueue_extra_scans())
         return 0
     app = create_app()
     with app.app_context():

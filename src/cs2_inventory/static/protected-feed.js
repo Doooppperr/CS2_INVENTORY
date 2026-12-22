@@ -154,6 +154,8 @@
     const {signal} = request, query = new URLSearchParams({date:recent?'recent':byId('date').value,scope:byId('scope').value,slot:byId('signalSlot').value});
     byId('protectedFeed').setAttribute('aria-busy','true');if(!background)notice('正在读取本轮记录…');
     try {
+      const customer=new URLSearchParams(location.search).get('user_id');
+      if (customer) query.set('user_id', customer);
       const result=await read(`${byId('dashboard').dataset.protected}?${query}`, {signal});
       if (signal.aborted) return;
       if(recent){byId('date').value=result.date;sync();}

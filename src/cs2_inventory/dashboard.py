@@ -162,7 +162,8 @@ def dashboard_data(user, args):
     if state == "expired":
         raise PermissionError("账号已过期")
     scope = dashboard_scope(user, args)
-    subscriptions = {s.target_id: s for s in Subscription.query.filter_by(user_id=user.id)}
+    owner_id = int(args.get("user_id", user.id))
+    subscriptions = {s.target_id: s for s in Subscription.query.filter_by(user_id=owner_id)}
     targets = SteamTarget.query.all() if scope == "all" else [s.target for s in subscriptions.values()]
     ids = [t.id for t in targets]
     query = DailyObservation.query.filter(DailyObservation.target_id.in_(ids), DailyObservation.day == day.isoformat())

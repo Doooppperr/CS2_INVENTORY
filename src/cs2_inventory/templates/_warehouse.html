@@ -1,0 +1,92 @@
+{% macro filters(group, admin=false) %}
+  <select id="{{ group }}Filter" aria-label="筛选仓库">
+    <option value="">全部状态</option>
+    <option value="pinned">已置顶</option>
+    <option value="favorite">已收藏</option>
+    <option value="attention">扫描异常</option>
+    {% if admin %}<option value="not_mine">未加入我的监控</option>{% endif %}
+  </select>
+  <select id="{{ group }}Tag" aria-label="标签分组">
+    <option value="">全部标签</option>
+  </select>
+  <select id="{{ group }}Order" aria-label="仓库排序">
+    <option value="newest">最近添加</option>
+    <option value="recent_scan">最近扫描</option>
+    {% if admin %}<option value="subscribers">订阅人数</option>{% endif %}
+  </select>
+{% endmacro %}
+
+{% macro toolbar(group) %}
+  <div id="{{ group }}Bulk" class="warehouse-bulk" hidden>
+    <strong data-count></strong>
+    <button type="button" data-action="manage" class="ghost">批量管理</button>
+    <button type="button" data-action="plan" class="ghost" hidden>扫描频率</button>
+    <button type="button" data-action="clear" class="ghost">取消选择</button>
+  </div>
+{% endmacro %}
+
+{% macro mine() %}
+  <div class="warehouse-search">
+    <input id="monitorSearch" type="search" placeholder="搜索仓库、SteamID 或备注" aria-label="搜索监控目标" autocomplete="off">
+    {{ filters('monitor') }}
+    <button id="warehouseAdd" type="button" aria-expanded="false" aria-controls="subscriptionTools">添加监控</button>
+  </div>
+  <form id="subscriptionTools" class="warehouse-add hidden">
+    <label class="detail-sr-title" for="steamid">添加监控对象</label>
+    <input id="steamid" placeholder="SteamID64 或 Steam 个人主页链接" autocapitalize="none" autocomplete="off" spellcheck="false" required>
+    <button type="submit" id="addMonitor">确认添加</button>
+    <button type="button" class="ghost" id="cancelWarehouseAdd">取消</button>
+  </form>
+  <p id="message" role="status"></p>
+  <h2 id="inventoryHeading" class="detail-sr-title">仓库监控</h2>
+  <div class="warehouse-info" aria-live="polite">
+    <span>已订阅 <b id="myCount">0</b> 个</span>
+    <strong id="monitorMatches" hidden></strong>
+    <span>更新于 <time id="lastScan">—</time></span>
+  </div>
+  {{ toolbar('monitor') }}
+  <div id="monitorList" class="warehouse-list"></div>
+  <div class="pager"><button id="prev" class="ghost">上一页</button><span id="pageLabel">1 / 1</span><button id="next" class="ghost">下一页</button></div>
+{% endmacro %}
+
+{% macro all_targets() %}
+  <h3 class="detail-sr-title">全部监控目标</h3>
+  <div id="adminTargetScope" aria-label="当前监控范围" hidden></div>
+  <form id="adminTargetForm" class="warehouse-search" role="search">
+    <input id="adminTargetSearch" type="search" placeholder="搜索仓库、SteamID 或备注" aria-label="查找监控目标" autocomplete="off">
+    <button type="button" class="ghost" id="adminTargetClear" hidden>清除</button>
+    {{ filters('adminTarget', true) }}
+    <button type="submit">搜索</button>
+  </form>
+  <div class="warehouse-info">
+    <p id="adminTargetStatus" role="status" aria-atomic="true"></p>
+    <button class="ghost" type="button" id="adminTargetRetry" aria-controls="adminTargets" hidden>重新读取</button>
+  </div>
+  {{ toolbar('adminTarget') }}
+  <div id="adminTargets" class="warehouse-list"></div>
+  <div class="pager"><button id="targetPrev" class="ghost">上一页</button><span id="targetPageLabel">1 / 1</span><button id="targetNext" class="ghost">下一页</button></div>
+{% endmacro %}
+
+{% macro dialogs() %}
+  <dialog id="warehouseManage" class="warehouse-dialog" aria-labelledby="warehouseManageHeading">
+    <div class="warehouse-dialog-content">
+      <header>
+        <h3 id="warehouseManageHeading">仓库管理</h3>
+        <button class="ghost" type="button" data-action="close">关闭</button>
+      </header>
+      <div id="warehouseManageActions"></div>
+      <form id="warehouseTagForm">
+        <label for="warehouseTagInput">标签</label>
+        <div class="warehouse-tag-entry">
+          <input id="warehouseTagInput" list="warehouseTagNames" placeholder="输入或选择标签" maxlength="32" autocomplete="off" required>
+          <datalist id="warehouseTagNames"></datalist>
+          <button type="submit">添加</button>
+        </div>
+        <div id="warehouseCurrentTags"></div>
+      </form>
+      <div id="warehouseRemoval"></div>
+      <p role="status" id="warehouseManageStatus"></p>
+    </div>
+  </dialog>
+  {% include '_warehouse_scan.html' %}
+{% endmacro %}

@@ -223,12 +223,13 @@ def _legacy_reports(target_ids, start, end):
 
 def _visible_scope(user, args):
     scope = dashboard_scope(user, args)
+    owner_id = int(args.get("user_id", user.id))
     state = entitlement_state(user)
     if state == "expired":
         raise PermissionError("账号已过期")
     targets = db.session.query(
         SteamTarget.id, SteamTarget.persona_name, SteamTarget.steamid, Subscription.remark
-    ).outerjoin(Subscription, and_(Subscription.target_id == SteamTarget.id, Subscription.user_id == user.id))
+    ).outerjoin(Subscription, and_(Subscription.target_id == SteamTarget.id, Subscription.user_id == owner_id))
     if scope == "mine":
         targets = targets.filter(Subscription.id.is_not(None))
     labels = {t.id: t.remark or t.persona_name or t.steamid for t in targets}
@@ -243,6 +244,7 @@ def _revision(labels, now, cutoff):
     end = cutoff or now.replace(tzinfo=None)
     jobs = db.session.query(func.count(ScanJob.id), func.max(ScanJob.id), func.max(ScanJob.finished_at)).filter(
         ScanJob.target_id.in_(labels), ScanJob.status == "completed",
+        ScanJob.kind.notin_(("manual", "instant")),
         ScanJob.finished_at >= start, ScanJob.finished_at <= end,
     ).one()
     snapshots = db.session.query(func.count(Snapshot.id), func.max(Snapshot.id), func.max(Snapshot.scanned_at)).filter(
@@ -287,6 +289,7 @@ def protected_feed(user, args):
     query = db.session.query(ScanJob.id.label("job_id"), latest.label("rank")).filter(
         ScanJob.target_id.in_(labels),
         ScanJob.status == "completed",
+        ScanJob.kind.notin_(("manual", "instant")),
         ScanJob.finished_at.is_not(None),
         func.json_type(ScanJob.result_json, signal_path) == "object",
     )
