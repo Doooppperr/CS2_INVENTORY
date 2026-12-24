@@ -6,8 +6,16 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from cs2_inventory.database import db
-from cs2_inventory.models import ScanBatch, ScanJob, Snapshot, SteamTarget, Subscription
+from cs2_inventory.models import (
+    BEIJING_TIMEZONE,
+    ScanBatch,
+    ScanJob,
+    Snapshot,
+    SteamTarget,
+    Subscription,
+)
 from cs2_inventory.protected_feed import scan_signal
+from cs2_inventory.scheduling import scheduled_slot_key
 from cs2_inventory.services import prune_expired, store_snapshot
 from cs2_inventory.unified import unify_inventory
 from cs2_inventory.worker import process_job
@@ -24,16 +32,37 @@ class ProtectedFeedTests(unittest.TestCase):
         clock = patch("cs2_inventory.protected_feed.utcnow", return_value=NOW)
         clock.start()
         self.addCleanup(clock.stop)
-        self.round = 10
 
     tearDown = fixtures.ApiInventoryTests.tearDown
     query = fixtures.ApiInventoryTests.query
     client = fixtures.ApiInventoryTests.client
 
+    def scheduled_job(self, hour, *, slot=None, round_id=None):
+        if round_id is not None and (job := db.session.get(ScanJob, round_id)):
+            return job
+        stamp = NOW + timedelta(hours=hour)
+        if slot:
+            key = f"{stamp.astimezone(BEIJING_TIMEZONE).date()}-{slot}"
+        else:
+            key = scheduled_slot_key(stamp) or scheduled_slot_key(stamp - timedelta(hours=8))
+        batch = ScanBatch.query.filter_by(slot_key=key).first()
+        if not batch:
+            batch = ScanBatch(kind="daily", slot_key=key)
+            db.session.add(batch)
+            db.session.flush()
+        job = ScanJob(
+            id=round_id, target_id=self.target.id, steamid=self.target.steamid,
+            batch_id=batch.id, kind="daily" if key.endswith("-R2") else "daily_light",
+            status="completed", finished_at=stamp,
+        )
+        db.session.add(job)
+        db.session.flush()
+        return job
+
     def snapshot(self, hour, ids, *, others=(), round_id=None, policy=None):
         result, _ = self.query(first=ids, second=ordinary(others))
-        self.round += 1
-        result["quality"]["scan_round"] = str(round_id or self.round)
+        job = self.scheduled_job(hour, round_id=round_id)
+        result["quality"]["scan_round"] = str(job.id)
         if policy:
             result["quality"]["source_policy"] = policy
         with patch(
@@ -63,8 +92,8 @@ class ProtectedFeedTests(unittest.TestCase):
         self.snapshot(-6, protected("100"))
         snapshot_token = self.revision()
         self.assertNotEqual(snapshot_token, original)
-        job = ScanJob(target_id=self.target.id, steamid=self.target.steamid, status="running")
-        db.session.add(job)
+        job = self.scheduled_job(0)
+        job.status, job.finished_at = "running", None
         db.session.commit()
         self.assertEqual(self.revision(), snapshot_token)
         job.status, job.finished_at = "completed", NOW
@@ -140,10 +169,10 @@ class ProtectedFeedTests(unittest.TestCase):
         self.assertEqual(choice(), {
             "target_id": tid, "label": "自选目标甲", "scanned_at": None, "baseline_at": None,
         })
-        self.snapshot(-8, protected("101"))
+        self.snapshot(-15, protected("101"))
         self.assertIsNotNone(choice()["scanned_at"])
         self.assertIsNone(choice()["baseline_at"])
-        self.snapshot(-4, protected("101"))
+        self.snapshot(-8, protected("101"))
         zero = choice()
         self.assertIsNotNone(zero["baseline_at"])
         self.assertEqual(self.get()["items"], [])
@@ -210,6 +239,7 @@ class ProtectedFeedTests(unittest.TestCase):
             first=protected("101"),
             second=fixtures.engine.SteamQueryError("HTTP 403: fixture"),
         )
+        result["quality"]["scan_round"] = str(self.scheduled_job(-1).id)
         with patch(
             "cs2_inventory.services.utcnow", return_value=NOW - timedelta(minutes=10)
         ):
@@ -226,19 +256,9 @@ class ProtectedFeedTests(unittest.TestCase):
         self.assertIsNone(self.get()["summary"]["added_units"])
 
     def job(self, hour, slot, first):
-        row, quality = self.snapshot(hour, first)
-        batch = ScanBatch(slot_key="2026-11-19-" + slot)
-        db.session.add(batch)
-        db.session.flush()
-        job = ScanJob(
-            target_id=self.target.id,
-            steamid=self.target.steamid,
-            batch_id=batch.id,
-            status="completed",
-            finished_at=NOW + timedelta(hours=hour),
-            result_json=json.dumps({"protected_signal": scan_signal(row, quality)}),
-        )
-        db.session.add(job)
+        job = self.scheduled_job(hour, slot=slot)
+        row, quality = self.snapshot(hour, first, round_id=job.id)
+        job.result_json = json.dumps({"protected_signal": scan_signal(row, quality)})
         db.session.commit()
 
     def test_historical_slots_survive_snapshot_pruning_and_return_real_times(self):
@@ -347,7 +367,7 @@ class ProtectedFeedTests(unittest.TestCase):
         )
         db.session.commit()
         self.snapshot(-8, [])
-        self.snapshot(-3, protected("106", amount=3))
+        self.snapshot(-1, protected("106", amount=3))
         data = self.get()
         self.assertEqual(data["summary"]["added_units"], 5)
         self.assertEqual(data["items"][0]["account_count"], 2)
@@ -362,6 +382,7 @@ class ProtectedFeedTests(unittest.TestCase):
             first=protected("100"),
             second=fixtures.engine.SteamQueryError("HTTP 403: fixture"),
         )
+        result["quality"]["scan_round"] = str(self.scheduled_job(-14).id)
         with patch(
             "cs2_inventory.services.utcnow", return_value=NOW - timedelta(hours=14)
         ):

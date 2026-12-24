@@ -387,6 +387,8 @@ class EntitlementTests(unittest.TestCase):
                 "errors": [], "_quality": {"source_policy":"api_only_v1", "comparable": True}, "_assets": [{"asset_key": "new", "name": "到期后快照", "amount": 2, "sources": []}],
             })
             newer.scanned_at = user.activation_expires_at + timedelta(minutes=1)
+            old.scheduled_slot = "2026-08-19-R2"
+            newer.scheduled_slot = "2026-08-19-R3"
             db.session.commit()
             target_id = target.id
         token = self.login("grace_user", "grace-pass-123")

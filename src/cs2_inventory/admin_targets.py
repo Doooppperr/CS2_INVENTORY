@@ -1,26 +1,22 @@
 """管理员全部监控：按目标分页，备注与库存仅批量读取当前页。"""
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 
 from sqlalchemy import func, or_
-from sqlalchemy.orm import load_only, selectinload
 
 from .auth import can_inventory_diagnostics
 from .database import db
-from .inventory_views import inventory_sources, inventory_view
 from .models import (
     ScanBatch,
     ScanJob,
-    Snapshot,
     SteamTarget,
     Subscription,
     User,
     beijing_iso,
 )
-from .services import target_card_fields
-from .warehouse import filter_warehouse, with_marks
+from .services import target_cards
+from .warehouse import filter_warehouse, order_recent_scan, with_marks
 
 
 def search_targets(query, term):
@@ -71,7 +67,7 @@ def scoped_targets(args, user):
     order = args.get("order", "newest")
     clock = SteamTarget.last_scan_at if can_inventory_diagnostics(user) else SteamTarget.last_success_at
     if order == "recent_scan":
-        query = query.order_by(clock.desc().nulls_last())
+        query = order_recent_scan(query, user, clock)
     elif order == "subscribers":
         counts = (db.select(Subscription.target_id, func.count().label("n"))
                   .group_by(Subscription.target_id).subquery())
@@ -111,39 +107,8 @@ def admin_target_cards(targets, user, subscriber_id=None):
     if not targets:
         return []
     names = target_names(targets, user, subscriber_id)
-    ids = list(names)
-    histories = defaultdict(list)
-    snapshots = (Snapshot.query.filter(Snapshot.target_id.in_(ids), Snapshot.coverage.notin_(["failed", "private"]))
-                 .order_by(Snapshot.target_id, Snapshot.scanned_at.desc(), Snapshot.id.desc()).all())
-    for row in snapshots:
-        histories[row.target_id].append(row)
-    plans = {key: inventory_sources(histories[key]) for key in ids}
-    item_ids = set()
-    for key, plan in plans.items():
-        item_ids.update(plan.item_ids())
-        # latest 保留原接口的单轮摘要；只在其为 API 快照时需要分区物品。
-        if histories[key] and histories[key][0].id in plan.quality:
-            item_ids.add(histories[key][0].id)
-    if item_ids:
-        Snapshot.query.options(load_only(Snapshot.id), selectinload(Snapshot.items)).filter(Snapshot.id.in_(item_ids)).all()
-
-    diagnostics = can_inventory_diagnostics(user)
-    last_jobs = {}
-    if diagnostics:
-        latest = db.select(func.max(ScanJob.id)).where(ScanJob.target_id.in_(ids)).group_by(ScanJob.target_id)
-        for key, raw in db.session.query(ScanJob.target_id, ScanJob.result_json).filter(ScanJob.id.in_(latest)):
-            if raw:
-                last_jobs[key] = json.loads(raw).get("diagnostics", {})
-    result = []
-    for target in targets:
-        key = target.id
-        history = histories[key]
-        card = target_card_fields(target, history[0] if history else None, names[key]["subscriber_count"])
-        card.update(names[key])
-        card.update(inventory_view(key, None, include_items=False, sources=plans[key]))
-        if diagnostics:
-            card["diagnostics"] = dict(plans[key].last_quality)
-            if key in last_jobs:
-                card["diagnostics"]["last_job"] = last_jobs[key]
-        result.append(card)
+    counts = {key: data["subscriber_count"] for key, data in names.items()}
+    result = target_cards(targets, user, counts)
+    for card in result:
+        card.update(names[card["id"]])
     return with_marks(result, user)

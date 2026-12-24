@@ -15,7 +15,6 @@ from .entitlements import (
     can_add_monitor,
     cleanup_lifecycle,
     entitlement_state,
-    latest_accessible_snapshot,
     lock_user,
     protected_snapshot_ids,
     state_allows_monitor_write,
@@ -149,15 +148,14 @@ def _datetime_sort_key(value: datetime) -> float:
 
 
 def target_public(target: SteamTarget, *, include_latest: bool = True, user=None) -> dict:
-    from .inventory_views import inventory_view
-    snapshot = latest_snapshot(target.id) if include_latest else None
-    result = target_card_fields(target, snapshot, len(target.subscriptions))
     if user:
-        result.update(inventory_view(target.id, user, include_items=False))
-    return result
+        counts = {target.id: len(target.subscriptions)}
+        return target_cards([target], user, counts, include_latest=include_latest)[0]
+    snapshot = latest_snapshot(target.id) if include_latest else None
+    return target_card_fields(target, snapshot, len(target.subscriptions))
 
 
-def target_card_fields(target, snapshot, subscriber_count):
+def target_card_fields(target, snapshot, subscriber_count, *, include_latest=True):
     return {
         "id": target.id,
         "updating": target.scan_status in {"queued", "running", "scanning"},
@@ -169,44 +167,48 @@ def target_card_fields(target, snapshot, subscriber_count):
         "last_scan_at": beijing_iso(target.last_scan_at),
         "last_success_at": beijing_iso(target.last_success_at),
         "last_error": target.last_error,
-        "latest": snapshot_public(snapshot, include_items=False) if snapshot else None,
+        "latest": snapshot_public(snapshot, include_items=False) if include_latest and snapshot else None,
         "subscriber_count": subscriber_count,
     }
 
 
+def target_cards(targets, user, counts, *, include_latest=True):
+    """Build inventory and scan state for the viewer, regardless of the selected subscriber."""
+    from .inventory_cards import card_inventories
+
+    inventories = card_inventories(targets, user)
+    cards = []
+    for target in targets:
+        snapshot, fields = inventories[target.id]
+        card = target_card_fields(target, snapshot, counts[target.id], include_latest=include_latest)
+        card.update(fields)
+        cards.append(card)
+    return cards
+
+
+def monitor_cards(subscriptions, user, *, include_latest=True):
+    if not subscriptions:
+        return []
+    ids = [sub.target_id for sub in subscriptions]
+    entries = (db.session.query(SteamTarget, func.count(Subscription.id))
+               .join(Subscription, Subscription.target_id == SteamTarget.id)
+               .filter(SteamTarget.id.in_(ids)).group_by(SteamTarget.id))
+    targets, counts = {}, {}
+    for target, count in entries:
+        targets[target.id], counts[target.id] = target, count
+    cards = target_cards([targets[key] for key in ids], user, counts, include_latest=include_latest)
+    for sub, card in zip(subscriptions, cards):
+        name, steamid = card["persona_name"], card["steamid"]
+        card["remark"] = sub.remark
+        if sub.remark:
+            card["label"] = f"{sub.remark} -（{name}）- {steamid}" if name else f"{sub.remark} - {steamid}"
+        else:
+            card["label"] = f"{name} - {steamid}" if name else steamid
+    return cards
+
+
 def monitor_public(subscription: Subscription, user: User, *, include_latest: bool = True) -> dict:
-    from .inventory_views import inventory_view
-    target = subscription.target
-    snapshot = latest_accessible_snapshot(user, target.id)
-    state = entitlement_state(user)
-    frozen_view = state == "grace"
-    if subscription.remark:
-        label = (
-            f"{subscription.remark} -（{target.persona_name}）- {target.steamid}"
-            if target.persona_name
-            else f"{subscription.remark} - {target.steamid}"
-        )
-    else:
-        label = f"{target.persona_name} - {target.steamid}" if target.persona_name else target.steamid
-    scan_status = (("ready" if snapshot and snapshot.coverage in {"ok", "complete"} else "partial" if snapshot else "pending")
-                   if frozen_view else target.scan_status)
-    return {
-        "id": target.id,
-        "updating": not frozen_view and target.scan_status in {"queued", "running", "scanning"},
-        "steamid": target.steamid,
-        "persona_name": target.persona_name,
-        "remark": subscription.remark,
-        "label": label,
-        "scan_status": scan_status,
-        **scan_status_details(scan_status, snapshot_quality(snapshot) if snapshot else None,
-                              None if frozen_view else target.last_error),
-        "last_scan_at": beijing_iso(snapshot.scanned_at if frozen_view and snapshot else target.last_scan_at),
-        "last_success_at": beijing_iso(snapshot.scanned_at if frozen_view and snapshot else target.last_success_at),
-        "last_error": None if frozen_view else target.last_error,
-        "latest": snapshot_public(snapshot, include_items=False) if include_latest and snapshot else None,
-        "subscriber_count": len(target.subscriptions),
-        **inventory_view(target.id, user, include_items=False),
-    }
+    return monitor_cards([subscription], user, include_latest=include_latest)[0]
 
 
 def queue_job(target: SteamTarget, *, kind: str, requested_by: int | None = None, batch_id: int | None = None) -> ScanJob:
@@ -334,7 +336,13 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
     unresolved_count = canonicalize_unified(target, unified, language=language)
     public = public_payload(unified, scanned_at=beijing_iso(scanned_at))
     blob = gzip.compress(json.dumps(public, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    from .inventory_access import snapshot_slot
+    slot = snapshot_slot(target, unified.get("_quality") or {})
+    if slot:
+        # A retried batch supersedes its earlier result without removing admin history.
+        Snapshot.query.filter_by(target_id=target.id, scheduled_slot=slot).update({"scheduled_slot": None})
     snapshot = Snapshot(
+        scheduled_slot=slot,
         target_id=target.id,
         total_items=unified["total_items"],
         item_types=unified["item_types"],
@@ -533,11 +541,13 @@ def prune_expired() -> dict:
     by_target = {}
     for row in recent_rows:
         by_target.setdefault(row.target_id, []).append(row)
-    for rows in by_target.values():
-        keep_ids.update(section_snapshot_ids(rows))
-        full = complete_snapshot([row for row in rows if is_api_snapshot(row)])
-        if full:
-            keep_ids.add(full.id)
+    for history in by_target.values():
+        # A newer private or in-progress scan cannot displace the public display dependencies.
+        for rows in (history, [row for row in history if row.scheduled_slot]):
+            keep_ids.update(section_snapshot_ids(rows))
+            full = complete_snapshot([row for row in rows if is_api_snapshot(row)])
+            if full:
+                keep_ids.add(full.id)
     stale_snapshots: list[Snapshot] = []
     old_snapshot_ids = {
         row[0]
@@ -554,14 +564,17 @@ def prune_expired() -> dict:
             .all()
         )
         last_of_day: dict[str, Snapshot] = {}
-        last_complete_of_day: dict[str, Snapshot] = {}
+        last_complete_of_day: dict[tuple, Snapshot] = {}
         for row in rows:
             if row.id in old_snapshot_ids:
                 continue
             local_day = _aware_utc(row.scanned_at).astimezone(BEIJING_TIMEZONE).date().isoformat()
             last_of_day[local_day] = row
             if is_api_snapshot(row) and snapshot_quality(row).get("comparable") and row.coverage == "complete":
-                last_complete_of_day[(local_day, snapshot_quality(row).get("source_policy"))] = row
+                policy = snapshot_quality(row).get("source_policy")
+                last_complete_of_day[local_day, policy] = row
+                if row.scheduled_slot:
+                    last_complete_of_day[local_day, policy, "published"] = row
         keep_ids.update(row.id for row in last_of_day.values())
         keep_ids.update(row.id for row in last_complete_of_day.values())
         # 48 小时至快照保留上限：仅保留每个（目标, 北京自然日）的最后一张。

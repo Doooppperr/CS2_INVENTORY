@@ -18,14 +18,16 @@ from cs2_inventory.models import (
     Subscription,
     User,
 )
+from cs2_inventory.scheduling import scheduled_slot_key
 from tests.test_admin_workspace import ADMIN, MEMBER, PASSWORD, fixture
 
 
-def snapshot(target, at, protected, ordinary, *, partial=False):
+def snapshot(target, at, protected, ordinary, *, partial=False, scheduled=True):
     contexts = {key: {"complete": key == "protected" or not partial, "scanned_at": at.isoformat()}
                 for key in ("protected", "other")}
     q = {"source_policy": "api_preferred_v2", "comparable": not partial, "api_contexts": contexts}
     row = Snapshot(target_id=target.id, scanned_at=at, coverage="partial" if partial else "complete",
+                   scheduled_slot=scheduled_slot_key(at) if scheduled else None,
                    total_items=protected+ordinary, item_types=2,
                    payload_gzip=gzip.compress(json.dumps({"quality": q}).encode()))
     db.session.add(row)
@@ -251,6 +253,10 @@ class AdminCardTests(unittest.TestCase):
         self.assertEqual([r["subscriber_count"] for r in popular["items"][:2]], [3, 3])
         self.assertEqual(set(selects[0][:-2]), {r["id"] for r in popular["items"]})
         self.assertEqual(len(selects), 1)  # Ranking 45 targets only reads snapshots for the 20 requested cards.
+        with self.app.app_context():
+            snapshot(db.session.get(SteamTarget, self.tid), now, 1, 2)
+            snapshot(db.session.get(SteamTarget, self.second), now-timedelta(minutes=2), 3, 4)
+            db.session.commit()
         recent = ordered("recent_scan").json
         self.assertEqual(recent["order_time_field"], "last_success_at")
         self.assertEqual([r["id"] for r in recent["items"][:2]], [self.tid, self.second])

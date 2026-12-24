@@ -42,6 +42,7 @@ from .entitlements import (
     snapshot_query_for_user,
     state_allows_monitor_write,
 )
+from .inventory_access import inventory_revision, latest_subscription_time
 from .inventory_comparison import compare_scans, historical_snapshot, with_timeline
 from .inventory_views import (
     business_payload,
@@ -73,6 +74,7 @@ from .services import (
     delete_user_account,
     ensure_mutation_allowed,
     maintenance_active,
+    monitor_cards,
     monitor_public,
     quota_status,
     snapshot_public,
@@ -303,23 +305,9 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         from .warehouse import personal_warehouse_query, with_marks
         query = personal_warehouse_query(user, request.args)
         page, pagination = canonical_pagination(query, per_page=app.config["PAGE_SIZE"])
-        latest_scan_at = (
-            db.session.query(func.max(SteamTarget.last_success_at))
-            .join(Subscription, Subscription.target_id == SteamTarget.id)
-            .filter(Subscription.user_id == user.id)
-            .scalar()
-        )
-        if user_state == "grace":
-            visible_times = [
-                row.scanned_at
-                for sub in user.subscriptions
-                if (row := snapshot_query_for_user(user, sub.target_id).order_by(
-                    Snapshot.scanned_at.desc(), Snapshot.id.desc()
-                ).first())
-            ]
-            latest_scan_at = max(visible_times) if visible_times else None
+        latest_scan_at = latest_subscription_time(user, user_state)
         return jsonify({
-            "items": with_marks([monitor_public(subscription, user) for subscription in pagination.items], user),
+            "items": with_marks(monitor_cards(pagination.items, user), user),
             "page": page,
             "pages": pagination.pages,
             "total": pagination.total,
@@ -348,7 +336,8 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         except PermissionError as exc:
             return jsonify({"error": str(exc)}), 403
         subscription = Subscription.query.filter_by(user_id=user.id, target_id=target.id).one()
-        return jsonify({"monitor": monitor_public(subscription, user), "job_id": job.id if job else None, "created_target": created}), 201
+        job_id = job.id if job and can_inventory_diagnostics(user) else None
+        return jsonify({"monitor": monitor_public(subscription, user), "job_id": job_id, "created_target": created}), 201
 
     def accessible_target(user: User, target_id: int) -> tuple[SteamTarget, Subscription | None] | None:
         target = db.session.get(SteamTarget, target_id)
@@ -423,6 +412,15 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         response.headers["Vary"] = "Cookie"
         return response
 
+    @app.get("/api/monitors/<int:target_id>/revision")
+    @login_required
+    def monitor_revision(user, target_id):
+        if not accessible_target(user, target_id):
+            return jsonify({"error": "监控不存在"}), 404
+        response = jsonify(revision=inventory_revision(target_id, user))
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     @app.get("/api/monitors/<int:target_id>")
     @login_required
     def monitor_detail(user, target_id):
@@ -441,6 +439,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
                 return jsonify({"error": str(exc)}), 400
             except LookupError as exc:
                 return jsonify({"error": str(exc)}), 404
+        revision = inventory_revision(target.id, user)
         history = snapshot_query_for_user(user, target.id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
         latest = complete_snapshot([row for row in history if is_api_snapshot(row)])
         if admin_view:
@@ -451,6 +450,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         detail = {
             "monitor": monitor,
             "snapshot": snapshot_public(latest) if latest else None,
+            "revision": revision,
             "history": [snapshot_public(row, include_items=False) for row in history],
             **inventory_view(target.id, user, rows=history),
         }
@@ -522,7 +522,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         job = db.session.get(ScanJob, job_id)
         if not job or (user.role != "admin" and job.requested_by != user.id):
             return jsonify({"error": "任务不存在"}), 404
-        if job.kind in {"manual", "instant"} and not can_inventory_diagnostics(user):
+        if job.kind in {"initial", "manual", "instant"} and not can_inventory_diagnostics(user):
             return jsonify({"error": "任务不存在"}), 404
         if job.expires_at and job.expires_at.replace(tzinfo=timezone.utc) <= utcnow():
             return jsonify({"error": "查询结果已过期"}), 410

@@ -58,7 +58,9 @@ class TimelineTests(unittest.TestCase):
     def regular(self, when, *assets, target=None, coverage="complete"):
         contexts = {name: {"complete": True, "scanned_at": beijing_iso(when)} for name in SECTIONS}
         quality = dict(comparable=True, source_policy=SOURCE_POLICY, api_contexts=contexts)
+        suffix = "R2" if when <= NOW else "R3"
         row = Snapshot(target=target or self.target, scanned_at=when, coverage=coverage,
+                       scheduled_slot=f"{beijing_iso(when)[:10]}-{suffix}",
                        total_items=sum(a["amount"] for a in assets), item_types=len(assets),
                        payload_gzip=packed({"quality": quality}))
         for item in assets:

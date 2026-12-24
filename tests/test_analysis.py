@@ -4,6 +4,7 @@ import unittest
 from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from cs2_inventory.analysis import (
     archive_private_snapshot,
@@ -13,7 +14,15 @@ from cs2_inventory.analysis import (
 )
 from cs2_inventory.analysis.models import AnalysisCursor, AnalysisDay
 from cs2_inventory.database import db
-from cs2_inventory.models import Snapshot, SteamTarget, Subscription, User
+from cs2_inventory.models import (
+    ScanBatch,
+    ScanJob,
+    Snapshot,
+    SteamTarget,
+    Subscription,
+    User,
+)
+from cs2_inventory.services import store_snapshot
 from cs2_inventory.warehouse import WarehouseMark
 from tests import test_dashboard as fixtures
 from tests.session_fixture import sign_in_fixture
@@ -45,10 +54,107 @@ class AnalysisTests(unittest.TestCase):
     def locked(self, key, amount=1, **kw):
         return self.asset(key, is_trade_protected=True, amount=amount, **kw)
 
+    def save_round(self, amount, hours, job=None):
+        payload = {
+            "_quality": {"comparable": True, "final": True, "scan_round": str(job.id) if job else ""},
+            "_assets": [self.locked("a", amount)], "total_items": amount, "item_types": 1,
+            "coverage": "complete", "elapsed_ms": 1,
+        }
+        with patch("cs2_inventory.services.utcnow", return_value=self.today + timedelta(hours=hours)):
+            row = store_snapshot(self.target, payload)
+        db.session.commit()
+        return row
+
+    def clear_analysis(self):
+        db.session.query(AnalysisDay).delete()
+        db.session.query(AnalysisCursor).delete()
+        db.session.commit()
+
+    def test_first_scan_and_unscheduled_scans_only_affect_admin_baselines(self):
+        initial = ScanJob(target_id=self.target.id, steamid=self.target.steamid, kind="initial")
+        db.session.add_all([initial, Subscription(user_id=self.admin.id, target_id=self.target.id)])
+        db.session.commit()
+        self.save_round(3, -1, initial)
+        self.assertIsNone(self.get("warehouses")["rows"][0]["holding"])
+        self.assertEqual(self.get("matrix")["observed"][0], 0)
+        self.save([self.locked("a")])
+        self.assertIsNone(self.get("matrix", direction="remove")["today_total"])
+        self.save_round(8, 1)
+        self.save([self.locked("a", 2)], 6)
+        self.save_round(7, 7)
+
+        for mode in ("live", "backfill"):
+            with self.subTest(mode=mode):
+                if mode == "backfill":
+                    self.clear_analysis()
+                    self.assertEqual(backfill_analysis()["archived"], 5)
+                    self.assertEqual(backfill_analysis()["archived"], 0)
+                sign_in_fixture(self.client, self.user)
+                self.assertEqual(self.get("holdings")["rows"][0]["holding"], 2)
+                self.assertEqual(self.get("matrix")["today_total"], 1)
+                self.assertEqual(self.get("matrix", direction="remove")["today_total"], 0)
+                sign_in_fixture(self.client, self.admin)
+                for scope in ({"scope": "all"}, {"scope": "mine"}, {"user_id": self.user.id}):
+                    self.assertEqual(self.get("holdings", **scope)["rows"][0]["holding"], 7)
+                    self.assertEqual(self.get("matrix", **scope)["today_total"], 12)
+                    self.assertEqual(self.get("matrix", direction="remove", **scope)["today_total"], 8)
+
+    def test_legacy_backup_only_publishes_rounds_with_matching_job_and_batch(self):
+        batch = ScanBatch(kind="daily", slot_key=f"{self.day}-R2")
+        db.session.add(batch)
+        db.session.flush()
+        other = self.add_target("76561198000000002", subscribe=False)
+        for hour, (kind, target, steamid) in enumerate([
+            ("initial", self.target, self.target.steamid),
+            ("daily", self.target, self.target.steamid),
+            ("daily", self.target, other.steamid),
+            ("daily", other, self.target.steamid),
+            ("manual", self.target, self.target.steamid),
+        ]):
+            job = ScanJob(kind=kind, target_id=target.id, steamid=steamid, batch_id=batch.id)
+            db.session.add(job)
+            db.session.commit()
+            self.save_round(hour + 1, hour, job)
+        backup = Path(self.temp.name) / "legacy.db"
+        with closing(sqlite3.connect(backup)) as dst:
+            db.session.connection().connection.driver_connection.backup(dst)
+            dst.execute("ALTER TABLE snapshots RENAME COLUMN scheduled_slot TO ignored")
+        self.clear_analysis()
+        self.assertEqual(import_history(backup)["archived"], 5)
+        self.assertEqual(import_history(backup)["duplicates"], 5)
+        self.assertEqual(self.get("holdings")["rows"][0]["holding"], 2)
+        self.assertIsNone(self.get("matrix")["today_total"])
+        sign_in_fixture(self.client, self.admin)
+        self.assertEqual(self.get("holdings")["rows"][0]["holding"], 5)
+        self.assertEqual(self.get("matrix")["today_total"], 4)
+
+        # 本库后续固定轮须分别接在备份的普通和管理员基线上。
+        afternoon = ScanBatch(kind="daily", slot_key=f"{self.day}-R3")
+        db.session.add(afternoon)
+        db.session.flush()
+        next_job = ScanJob(kind="daily_light", target_id=self.target.id, steamid=self.target.steamid,
+                           batch_id=afternoon.id)
+        db.session.add(next_job)
+        db.session.commit()
+        self.save_round(6, 5, next_job)
+        self.assertEqual(self.get("matrix")["today_total"], 5)
+        sign_in_fixture(self.client, self.user)
+        self.assertEqual(self.get("matrix")["today_total"], 4)
+        sign_in_fixture(self.client, self.admin)
+
+        # 更早备份可能没有任务关联字段。保留所有可校验资产，仅允许管理员查看。
+        with closing(sqlite3.connect(backup)) as dst:
+            dst.execute("ALTER TABLE scan_jobs RENAME TO ignored_jobs")
+        self.clear_analysis()
+        self.assertEqual(import_history(backup)["archived"], 5)
+        self.assertEqual(self.get("holdings")["rows"][0]["holding"], 5)
+        sign_in_fixture(self.client, self.user)
+        self.assertEqual(self.get("holdings")["total"], 0)
+
     def test_directions_and_same_day_intra_rounds(self):
         self.save(["old", self.locked("unlock", 2)], -24)
         self.save([self.locked("new", 3), self.asset("unlock", amount=2), "plain"])
-        self.save([self.locked("new", 5), self.asset("unlock", amount=2), "plain"], 1)
+        self.save([self.locked("new", 5), self.asset("unlock", amount=2), "plain"], 6)
         matrix = self.get("matrix", q="AK47 红线", days=8)
         self.assertEqual(matrix["today_total"], 5)
         self.assertEqual(matrix["rows"][0]["cells"][:2],
@@ -76,17 +182,17 @@ class AnalysisTests(unittest.TestCase):
     def test_incomplete_language_and_missing_baselines(self):
         self.save([self.locked("old")], -72)
         self.save([self.asset("old", name="renamed"), "a"])
-        self.save([], 1, status="partial")
+        self.save([], 6, status="partial")
         self.assertIsNone(self.get("matrix")["today_total"])
-        self.save(["old", "a"], 2)
+        self.save(["old", "a"], 13)
         self.assertEqual(self.get("matrix")["today_total"], 0)
         self.assertEqual(self.get("matrix", direction="remove")["today_total"], 0)
         self.assertEqual(self.get("holdings")["rows"][0]["holding"], 2)
         self.assertEqual(self.get("warehouses")["rows"][0]["net"], 0)
 
     def test_changed_language_and_unlock_are_not_removals(self):
-        self.save([self.locked("a")], -5)
-        self.save([self.asset("a", name="AK-47 | Redline")])
+        self.save([self.locked("a")])
+        self.save([self.asset("a", name="AK-47 | Redline")], 6)
         self.assertEqual(self.get("matrix")["total"], 0)
         self.assertEqual(self.get("matrix", direction="remove")["total"], 0)
         result = self.get("item", item_key=self.market)["summary"]
@@ -136,7 +242,7 @@ class AnalysisTests(unittest.TestCase):
         sign_in_fixture(self.client, self.admin)
         self.assertEqual(self.get("matrix")["today_total"], 4)
         self.assertEqual(self.get("item", item_key="secret")["item"]["holding"], 3)
-        self.save([self.locked("public"), self.locked("third")], 2)
+        self.save([self.locked("public"), self.locked("third")], 6)
         self.assertEqual(self.get("matrix")["today_total"], 5)
         self.assertEqual(self.get("matrix", direction="remove")["today_total"], 3)
         sign_in_fixture(self.client, self.user)
@@ -199,7 +305,7 @@ class AnalysisTests(unittest.TestCase):
         self.save([], status="partial")
         self.assertEqual(self.get("warehouses")["rows"][0]["holding"], 5)
         self.assertEqual(self.get("holdings")["observed"][0], 0)
-        self.save([], 1)
+        self.save([], 6)
         self.assertEqual(self.get("warehouses")["rows"][0]["holding"], 0)
         self.assertEqual(self.get("matrix", direction="remove")["today_total"], 5)
         self.assertEqual(self.get("holdings")["total"], 0)
@@ -208,7 +314,8 @@ class AnalysisTests(unittest.TestCase):
     def test_grace_period_freezes_within_a_calendar_day(self):
         self.save([], -48)
         self.save([self.locked("first", 3)], -24)
-        self.save([self.locked("first", 5)], -22)
+        self.save_round(17, -23.5)
+        self.save([self.locked("first", 5)], -18)
         self.user.account_kind = "customer"
         self.user.plan = "monthly"
         self.user.activation_expires_at = self.today - timedelta(hours=23)
@@ -241,10 +348,10 @@ class AnalysisTests(unittest.TestCase):
             self.assertIsNone(detail["summary"]["add"])
 
         # B 同日第二次未变化时才有真正的零；B 清仓后保留其历史贡献。
-        self.save([self.locked("x", 2)], 1, target=other)
+        self.save([self.locked("x", 2)], 6, target=other)
         self.assertEqual(self.get("holdings")["rows"][0]["net"], 0)
         self.assertEqual(self.get("matrix", q="红线")["today_total"], 0)
-        self.save([], 2, target=other)
+        self.save([], 13, target=other)
         row = self.get("matrix", direction="remove")["rows"][0]
         self.assertEqual(row["cells"][0]["count"], 2)
         self.assertIsNone(row["cells"][1]["count"])
@@ -267,7 +374,7 @@ class AnalysisTests(unittest.TestCase):
     def test_backfill_compressed_aggregates_survive_source_removal(self):
         self.save([], -24)
         self.save([self.locked("a", 5)])
-        self.save([self.locked("a", 3)], 2)
+        self.save([self.locked("a", 3)], 6)
         db.session.query(AnalysisDay).delete()
         db.session.query(AnalysisCursor).delete()
         db.session.commit()

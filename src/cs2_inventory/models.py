@@ -87,6 +87,9 @@ class ActivationCode(db.Model):
 
 class Snapshot(db.Model):
     __tablename__ = "snapshots"
+    __table_args__ = (db.Index("uq_snapshot_slot", "target_id", "scheduled_slot", unique=True),)
+    # NULL is private. Only settled observations from the Beijing schedule get a slot.
+    scheduled_slot = db.Column(db.String(32))
     id = db.Column(db.Integer, primary_key=True)
     target_id = db.Column(db.Integer, db.ForeignKey("steam_targets.id", ondelete="CASCADE"), nullable=False, index=True)
     scanned_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)

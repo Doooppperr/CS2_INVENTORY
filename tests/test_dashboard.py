@@ -87,7 +87,11 @@ class DashboardTests(unittest.TestCase):
         unified = {"_assets": assets, "items": [], "total_items": sum(a["amount"] for a in assets),
                    "item_types": len({a["name"] for a in assets}), "coverage": "complete" if status == "ready" else status,
                    "_scan_status": status, "elapsed_ms": 1, "errors": []}
-        with mock.patch("cs2_inventory.services.utcnow", return_value=when):
+        local = when.astimezone(BEIJING_TIMEZONE)
+        suffix = "R2" if local.hour < 14 else "R3" if local.hour < 21 else "R5"
+        with mock.patch("cs2_inventory.services.utcnow", return_value=when), mock.patch(
+            "cs2_inventory.inventory_access.snapshot_slot", return_value=f"{local.date()}-{suffix}"
+        ):
             snapshot = store_snapshot(target, unified)
         db.session.commit()
         return snapshot

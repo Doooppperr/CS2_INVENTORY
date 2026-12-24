@@ -8,6 +8,7 @@ from sqlalchemy import and_, func
 from sqlalchemy.orm import selectinload
 
 from ..database import db
+from ..inventory_access import visible_snapshots
 from ..models import Snapshot, beijing_iso
 from ..observation import snapshot_quality
 from .archive import _assets, _holdings, unpack, utc_time
@@ -118,12 +119,14 @@ class ReportData:
 
     def _frozen_holdings(self, targets, cutoff):
         # 只有宽限期恰好截断日内多轮时才取受保护的到期前快照。绝不读到期后的日末持仓。
-        latest = db.session.query(Snapshot.target_id, func.max(Snapshot.scanned_at).label("stamp")).filter(
-            Snapshot.target_id.in_(targets), Snapshot.scanned_at <= cutoff,
-            Snapshot.coverage.in_(("ok", "complete")),
+        visible = visible_snapshots(Snapshot.query, None, targets).filter(
+            Snapshot.scanned_at <= cutoff, Snapshot.coverage.in_(("ok", "complete")),
+        )
+        latest = visible.with_entities(
+            Snapshot.target_id, func.max(Snapshot.scanned_at).label("stamp")
         ).group_by(Snapshot.target_id).subquery()
-        snapshots = Snapshot.query.join(latest, and_(Snapshot.target_id == latest.c.target_id,
-                                                    Snapshot.scanned_at == latest.c.stamp))
+        snapshots = visible.join(latest, and_(Snapshot.target_id == latest.c.target_id,
+                                              Snapshot.scanned_at == latest.c.stamp))
         for snapshot in snapshots.options(selectinload(Snapshot.items)):
             if not snapshot_quality(snapshot).get("comparable"):
                 continue

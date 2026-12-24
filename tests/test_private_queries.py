@@ -4,7 +4,7 @@ import json
 import unittest
 
 from cs2_inventory.database import db
-from cs2_inventory.models import ScanJob, beijing_iso, utcnow
+from cs2_inventory.models import ScanBatch, ScanJob, beijing_iso, utcnow
 from cs2_inventory.protected_feed import protected_feed, scan_revision
 from cs2_inventory.query_jobs import enqueue_queries
 from cs2_inventory.services import add_monitor, queue_job
@@ -46,7 +46,7 @@ class PrivateQueryTests(unittest.TestCase):
         now = utcnow()
         signal = {"scanned_at": beijing_iso(now), "baseline_at": None, "items": []}
         revision = scan_revision(self.user, {})
-        for kind in ("manual", "instant"):
+        for kind in ("manual", "instant", "initial"):
             job = ScanJob(target_id=self.target.id, steamid=self.target.steamid, kind=kind,
                           requested_by=self.admin.id, status="completed", finished_at=now,
                           result_json=json.dumps({"protected_signal": signal}))
@@ -54,7 +54,10 @@ class PrivateQueryTests(unittest.TestCase):
             db.session.commit()
             self.assertEqual(scan_revision(self.user, {}), revision)
             self.assertEqual(protected_feed(self.user, {})["summary"]["observed_accounts"], 0)
-        public = queue_job(self.target, kind="initial", requested_by=self.user.id)
+        batch = ScanBatch(kind="daily", slot_key=beijing_iso(now)[:10]+"-R2")
+        db.session.add(batch)
+        db.session.flush()
+        public = queue_job(self.target, kind="daily", batch_id=batch.id)
         public.status = "completed"
         public.finished_at = now
         public.result_json = json.dumps({"protected_signal": signal})

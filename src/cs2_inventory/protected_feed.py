@@ -12,9 +12,11 @@ from sqlalchemy import and_, case, func
 from sqlalchemy.orm import aliased
 
 from .api_inventory import API_POLICIES
+from .auth import can_inventory_diagnostics
 from .dashboard_access import dashboard_scope
 from .database import db
 from .entitlements import entitlement_state
+from .inventory_access import scheduled_jobs, visible_snapshots
 from .models import (
     BEIJING_TIMEZONE,
     ScanBatch,
@@ -122,14 +124,21 @@ def scan_signal(snapshot, quality):
     """在任务完成时写入该轮摘要，使旧快照按日精简后仍能按轮回看。"""
     if snapshot is None or not _protected_round(quality):
         return None
-    history = (
-        Snapshot.query.filter_by(target_id=snapshot.target_id)
-        .filter(Snapshot.id <= snapshot.id)
-        .order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc())
-        .yield_per(8)
-    )
+    history = Snapshot.query.filter(Snapshot.id <= snapshot.id)
+    # 固定轮的摘要供所有订阅者使用，上一轮也必须属于固定轮。
+    # 非固定轮摘要仅供超级管理员查看，继续沿用其完整历史。
+    if snapshot.scheduled_slot:
+        history = visible_snapshots(history, None, [snapshot.target_id])
+    else:
+        history = history.filter_by(target_id=snapshot.target_id)
+    history = history.order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).yield_per(8)
     current, previous = _pair(history)
-    return _reports([(current, previous)])[current.target_id]
+    if current is None or current.id != snapshot.id:
+        return None
+    signal = _reports([(current, previous)])[current.target_id]
+    if snapshot.scheduled_slot:
+        signal["scheduled_baseline"] = True
+    return signal
 
 
 def _dates(args):
@@ -161,17 +170,18 @@ def _dates(args):
     )
 
 
-def _legacy_reports(target_ids, start, end):
+def _legacy_reports(user, target_ids, start, end):
     if not target_ids:
         return {}
     # 发布前没有轮次摘要。原始快照在 48 小时后按日精简，不用精简后的两张推断单轮新增。
     compare_after = (utcnow() - timedelta(hours=48)).replace(tzinfo=None)
     candidates = defaultdict(list)
-    for row in (
+    query = (
         db.session.query(Snapshot.id, Snapshot.target_id, Snapshot.scanned_at)
-        .filter(Snapshot.target_id.in_(target_ids), Snapshot.scanned_at < end)
+        .filter(Snapshot.scanned_at < end)
         .order_by(Snapshot.target_id, Snapshot.scanned_at.desc(), Snapshot.id.desc())
-    ):
+    )
+    for row in visible_snapshots(query, user, target_ids):
         candidates[row.target_id].append(row)
     # 旧数据只取定位扫描所需的少数库存包，跨账号批量读取而不是逐账号查询。
     remaining = {
@@ -237,26 +247,66 @@ def _visible_scope(user, args):
     return scope, labels, cutoff
 
 
-def _revision(labels, now, cutoff):
+def _visible_jobs(query, user):
+    if can_inventory_diagnostics(user):
+        return query.filter(ScanJob.kind.notin_(("manual", "instant")))
+    return scheduled_jobs(query)
+
+
+def _check_old_baselines(records, user):
+    """旧摘要可能对照了首次扫描。仅接受同目标的固定轮摘要或快照能证实的基线。"""
+    if can_inventory_diagnostics(user):
+        return
+    pending = {
+        tid: record["baseline_at"]
+        for tid, record in records.items()
+        if record.get("baseline_at") and not record.get("scheduled_baseline")
+    }
+    if not pending:
+        return
+    earliest = min(datetime.fromisoformat(stamp) for stamp in pending.values()).astimezone(timezone.utc)
+    signals = db.session.query(
+        ScanJob.target_id, func.json_extract(ScanJob.result_json, "$.protected_signal.scanned_at")
+    ).filter(
+        ScanJob.target_id.in_(pending), ScanJob.status == "completed", ScanJob.finished_at >= earliest
+    )
+    # 快照按日精简后，固定轮摘要仍可证明基线。缺少摘要时只查时间索引。
+    for tid, stamp in scheduled_jobs(signals):
+        if stamp and pending.get(tid) == stamp:
+            del pending[tid]
+    if pending:
+        rows = db.session.query(Snapshot.target_id, Snapshot.scanned_at).filter(Snapshot.scanned_at >= earliest)
+        for tid, stamp in visible_snapshots(rows, user, pending):
+            if pending.get(tid) == beijing_iso(stamp):
+                del pending[tid]
+    for tid in pending:
+        records[tid].update(baseline_at=None, items=[])
+
+
+def _revision(user, labels, now, cutoff):
     """仅聚合八天内的扫描元数据，不取库存包、摘要正文或饰品明细。"""
     day = now.astimezone(BEIJING_TIMEZONE).date()
     start = datetime.combine(day - timedelta(days=7), time.min, BEIJING_TIMEZONE).astimezone(timezone.utc)
     end = cutoff or now.replace(tzinfo=None)
     jobs = db.session.query(func.count(ScanJob.id), func.max(ScanJob.id), func.max(ScanJob.finished_at)).filter(
         ScanJob.target_id.in_(labels), ScanJob.status == "completed",
-        ScanJob.kind.notin_(("manual", "instant")),
         ScanJob.finished_at >= start, ScanJob.finished_at <= end,
-    ).one()
+    )
+    jobs = _visible_jobs(jobs, user).one()
     snapshots = db.session.query(func.count(Snapshot.id), func.max(Snapshot.id), func.max(Snapshot.scanned_at)).filter(
-        Snapshot.target_id.in_(labels), Snapshot.scanned_at >= start, Snapshot.scanned_at <= end,
-    ).one()
+        Snapshot.scanned_at >= start, Snapshot.scanned_at <= end,
+    )
+    snapshots = visible_snapshots(snapshots, user, labels).one()
     source = [day, sorted(labels.items()), list(jobs), list(snapshots)]
+    if can_inventory_diagnostics(user):
+        from .protected_extra_feed import extra_revision
+        source.append(extra_revision(labels, start, end))
     return hashlib.sha256(json.dumps(source, default=str, ensure_ascii=False).encode()).hexdigest()
 
 
 def scan_revision(user, args):
     _, labels, cutoff = _visible_scope(user, args)
-    return {"revision": _revision(labels, utcnow(), cutoff)}
+    return {"revision": _revision(user, labels, utcnow(), cutoff)}
 
 
 def protected_feed(user, args):
@@ -265,7 +315,7 @@ def protected_feed(user, args):
     choose_recent_day = args.get("date") == "recent"
     now = utcnow()
     # 先取版本再读结果：若其间有新扫描，下一次版本检查仍能发现。
-    revision = _revision(labels, now, cutoff)
+    revision = _revision(user, labels, now, cutoff)
     start_day = day or (now.astimezone(BEIJING_TIMEZONE).date() - timedelta(days=7))
     start = (
         datetime.combine(start_day, time.min, BEIJING_TIMEZONE)
@@ -289,10 +339,10 @@ def protected_feed(user, args):
     query = db.session.query(ScanJob.id.label("job_id"), latest.label("rank")).filter(
         ScanJob.target_id.in_(labels),
         ScanJob.status == "completed",
-        ScanJob.kind.notin_(("manual", "instant")),
         ScanJob.finished_at.is_not(None),
         func.json_type(ScanJob.result_json, signal_path) == "object",
     )
+    query = _visible_jobs(query, user)
     if slot_key:
         query = query.join(ScanBatch, ScanJob.batch_id == ScanBatch.id).filter(
             ScanBatch.slot_key == slot_key
@@ -322,19 +372,24 @@ def protected_feed(user, args):
         .filter(selected.c.rank == 1)
     )
     records = {target_id: json.loads(raw) for target_id, raw in recent}
+    _check_old_baselines(records, user)
     if not slot_key:
         missing = labels.keys() - records.keys()
         # 摘要与未归档快照可能共存。只为比已有摘要更新的目标打开库存包。
         if choose_recent_day and records:
             newest = (
                 db.session.query(Snapshot.target_id, func.max(Snapshot.scanned_at))
-                .filter(Snapshot.target_id.in_(records), Snapshot.scanned_at >= start, Snapshot.scanned_at < end)
+                .filter(Snapshot.scanned_at >= start, Snapshot.scanned_at < end)
                 .group_by(Snapshot.target_id)
             )
+            newest = visible_snapshots(newest, user, records)
             missing.update(tid for tid, at in newest if beijing_iso(at) > records[tid]["scanned_at"])
-        for tid, record in _legacy_reports(missing, start, end).items():
+        for tid, record in _legacy_reports(user, missing, start, end).items():
             if tid not in records or record["scanned_at"] > records[tid]["scanned_at"]:
                 records[tid] = record
+        if can_inventory_diagnostics(user):
+            from .protected_extra_feed import merge_extra_reports
+            merge_extra_reports(records, labels, start, end)
     if choose_recent_day:
         # 选择有保护记录的最近自然日，而非有新增的最近日。
         latest_date = max((r["scanned_at"][:10] for r in records.values()), default=None)

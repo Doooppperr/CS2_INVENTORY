@@ -1,4 +1,4 @@
-"""按资产身份生成逐轮事件，按北京日汇总。公共与管理员加扫分别计算基线。"""
+"""按资产身份生成逐轮事件，按北京日汇总。固定轮与管理员全部扫描分别计算基线。"""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,8 @@ from ..entitlements import aware_utc
 from ..models import beijing_iso
 from ..observation import evidence_observation, reliable_id, snapshot_quality
 from .models import AnalysisCursor, AnalysisDay
+
+HISTORY_PRIVATE = "history_all"
 
 
 def pack(value):
@@ -80,14 +82,16 @@ def _changes(before, after):
 
 def _write(target_id, stamp, policy, assets, stream, previous):
     day = beijing_iso(stamp)[:10]
-    private = stream == "private"
+    private = stream in {"private", HISTORY_PRIVATE}
     row = db.session.get(AnalysisDay, (target_id, day, private))
     if row and utc_time(row.scanned_at) >= stamp:
         return False
-    # 一条加扫接在当天已落库的常规轮后，复制该日的前半段；只影响管理员视图。
+    # 当天第一条非固定轮接在固定轮后时，复制当天已归档的前半段。
     prior = row
     if private and not prior:
         prior = db.session.get(AnalysisDay, (target_id, day, False))
+        if prior and utc_time(prior.scanned_at) >= stamp:
+            return False  # 较早的备份不能覆盖本库已归档的后续固定轮。
     events = unpack(prior.events) if prior else []
     change = None
     if previous and previous.policy == policy:
@@ -112,33 +116,45 @@ def _write(target_id, stamp, policy, assets, stream, previous):
     return True
 
 
+def _prior_history(target_id, stream, stamp):
+    """首个本库快照可沿用更早的备份基线，不能前移或修改备份游标。"""
+    cursor = db.session.get(AnalysisCursor, (target_id, stream))
+    return cursor if cursor and utc_time(cursor.scanned_at) < stamp else None
+
+
 def _record(target_id, stamp, policy, assets, *, private=False, historical=False):
     if assets is None:
         return False
     stamp = utc_time(stamp)
     stream = "history" if historical else "public"
+    private_stream = HISTORY_PRIVATE if historical else "private"
     normal = db.session.get(AnalysisCursor, (target_id, stream))
+    if not historical and not normal:
+        normal = _prior_history(target_id, "history", stamp)
     if normal and utc_time(normal.scanned_at) >= stamp:
         return False
-    if historical:
-        return _write(target_id, stamp, policy, assets, stream, normal)
-    extra = db.session.get(AnalysisCursor, (target_id, "private"))
+    extra = db.session.get(AnalysisCursor, (target_id, private_stream))
+    if not historical and not extra:
+        last = _prior_history(target_id, HISTORY_PRIVATE, stamp)
+        if last and (not normal or utc_time(last.scanned_at) >= utc_time(normal.scanned_at)):
+            extra = last
     if private:
         if extra and utc_time(extra.scanned_at) >= stamp:
             return False
-        return _write(target_id, stamp, policy, assets, "private", extra or normal)
+        return _write(target_id, stamp, policy, assets, private_stream, extra or normal)
     if extra and utc_time(extra.scanned_at) < stamp:
         # 两条时间线已在上一日的同一轮汇合，后续无需重复存储普通扫描。
         if (normal and utc_time(extra.scanned_at) == utc_time(normal.scanned_at)
                 and beijing_iso(extra.scanned_at)[:10] != beijing_iso(stamp)[:10]):
-            db.session.delete(extra)
+            if extra.stream == private_stream:
+                db.session.delete(extra)
         else:
-            _write(target_id, stamp, policy, assets, "private", extra)
-    return _write(target_id, stamp, policy, assets, "public", normal)
+            _write(target_id, stamp, policy, assets, private_stream, extra)
+    return _write(target_id, stamp, policy, assets, stream, normal)
 
 
-def archive_snapshot(snapshot, *, historical=False):
-    """在普通快照的事务内调用。拒绝中间进度、残缺快照和不可靠资产。"""
+def archive_snapshot(snapshot, *, historical=False, scheduled_rounds=None):
+    """仅有固定轮来源的完整快照进入公共流。旧备份可按所属任务还原来源。"""
     if snapshot is None or snapshot.coverage not in ("ok", "complete"):
         return False
     quality = snapshot_quality(snapshot)
@@ -147,8 +163,11 @@ def archive_snapshot(snapshot, *, historical=False):
     assets = _assets(snapshot.items)
     if assets is None or sum(a[2] for a in assets.values()) != snapshot.total_items:
         return False
+    slot = getattr(snapshot, "scheduled_slot", None)
+    if historical and not slot and scheduled_rounds and quality.get("final") is True:
+        slot = scheduled_rounds.get(str(quality.get("scan_round")))
     return _record(snapshot.target_id, snapshot.scanned_at, quality.get("source_policy") or "legacy",
-                   assets, historical=historical)
+                   assets, private=not slot, historical=historical)
 
 
 def archive_private_snapshot(target_id, scanned_at, items, *, complete=True, policy=SOURCE_POLICY):

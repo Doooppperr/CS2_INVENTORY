@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from flask import abort, jsonify, request
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
 
 from .auth import (
     can_inventory_diagnostics,
@@ -12,8 +12,10 @@ from .auth import (
 )
 from .database import db
 from .entitlements import entitlement_state, lock_user, state_allows_monitor_write
+from .extra_scans import AdminScanRun
+from .inventory_access import visible_snapshots
 from .inventory_views import target_additions
-from .models import SteamTarget, Subscription
+from .models import Snapshot, SteamTarget, Subscription
 from .services import ensure_mutation_allowed
 
 
@@ -39,6 +41,28 @@ def _marked(user_id, kind, label=None):
     return SteamTarget.id.in_(stmt.where(WarehouseMark.label == label) if label is not None else stmt)
 
 
+def order_recent_scan(query, user, clock, *, personal=False):
+    """在分页前按当前访问者可见的最近扫描排序，不读取库存明细。"""
+    scope = _mine(user.id) if personal else None
+    if can_inventory_diagnostics(user):
+        from .inventory_timeline import complete_extra_runs
+
+        runs = complete_extra_runs()
+        if scope is not None:
+            runs = runs.filter(AdminScanRun.target_id.in_(scope))
+        times = runs.with_entities(
+            AdminScanRun.target_id, func.max(AdminScanRun.finished_at).label("stamp"),
+        ).group_by(AdminScanRun.target_id).subquery()
+        stamp = case((clock.is_(None), times.c.stamp), (times.c.stamp > clock, times.c.stamp), else_=clock)
+    else:
+        rows = visible_snapshots(Snapshot.query, user, scope).filter(Snapshot.coverage.in_(("ok", "complete")))
+        times = rows.with_entities(
+            Snapshot.target_id, func.max(Snapshot.scanned_at).label("stamp"),
+        ).group_by(Snapshot.target_id).subquery()
+        stamp = times.c.stamp
+    return query.outerjoin(times, times.c.target_id == SteamTarget.id).order_by(stamp.desc().nulls_last())
+
+
 def filter_warehouse(query, user, args, *, personal=False):
     """先按整个可见集合筛选和置顶，再交给现有服务排序、分页。"""
     tag = args.get("tag", "").strip()
@@ -56,7 +80,7 @@ def filter_warehouse(query, user, args, *, personal=False):
     if personal:
         order = args.get("order", "newest")
         if order == "recent_scan" and entitlement_state(user) != "grace":
-            return query.order_by(SteamTarget.last_success_at.desc().nulls_last())
+            return order_recent_scan(query, user, SteamTarget.last_success_at, personal=True)
         if order != "newest":
             abort(400, description="排序方式无效")
     if args.get("order", "newest") == "newest":

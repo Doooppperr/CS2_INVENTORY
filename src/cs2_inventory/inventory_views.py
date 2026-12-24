@@ -89,8 +89,13 @@ def protected_additions(sources):
 
 
 def target_additions(target_id, user, days):
-    rows = snapshot_query_for_user(user, target_id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
-    sources = inventory_sources(rows)
+    if can_inventory_diagnostics(user):
+        from .inventory_cards import card_sources
+        plans, _ = card_sources([target_id], user)
+        sources = plans[target_id]
+    else:
+        rows = snapshot_query_for_user(user, target_id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
+        sources = inventory_sources(rows)
     current = sources.sections.get("protected")
     baseline = sources.baselines.get(str(days))
     report = {"target_id": target_id, "days": days, "state": "no_observation", "items": [], "total": None,

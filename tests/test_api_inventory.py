@@ -17,7 +17,9 @@ from cs2_inventory.database import db
 from cs2_inventory.inventory_views import DIAGNOSTIC_KEYS, inventory_view
 from cs2_inventory.localization import _snapshot_payload
 from cs2_inventory.models import (
+    BEIJING_TIMEZONE,
     QuotaUsage,
+    ScanBatch,
     ScanJob,
     Snapshot,
     SteamTarget,
@@ -25,12 +27,30 @@ from cs2_inventory.models import (
     User,
     utcnow,
 )
+from cs2_inventory.scheduling import SCHEDULED_ROUNDS
 from cs2_inventory.services import prune_expired, snapshot_diff, store_snapshot
 from cs2_inventory.unified import unify_inventory
 from cs2_inventory.worker import process_job
 from tests.session_fixture import sign_in_fixture
 
 LIVE = {"steamwebapi-cache": "no"}
+
+
+def scheduled_job(target, *, status="completed"):
+    """按三轮次序生成独立的批次和任务，让快照走实际的来源校验。"""
+    offset, index = divmod(ScanBatch.query.count(), len(SCHEDULED_ROUNDS))
+    day = utcnow().astimezone(BEIJING_TIMEZONE).date() + timedelta(days=offset - 1)
+    _, suffix, kind = SCHEDULED_ROUNDS[index]
+    batch = ScanBatch(kind="daily", slot_key=f"{day}-{suffix}", status=status, total_jobs=1)
+    db.session.add(batch)
+    db.session.flush()
+    job = ScanJob(
+        target_id=target.id, steamid=target.steamid, batch_id=batch.id, kind=kind, status=status,
+        finished_at=utcnow() if status == "completed" else None,
+    )
+    db.session.add(job)
+    db.session.flush()
+    return job
 
 
 def protected(assetid="101", **fields):
@@ -118,7 +138,7 @@ class ApiInventoryTests(unittest.TestCase):
         self.context.pop()
         self.temp.cleanup()
 
-    def query(self, first=None, second=None, **kwargs):
+    def query(self, first=None, second=None, *, round_id="round-1", **kwargs):
         def response(url, params, **options):
             if options.get("request_observer"):
                 options["request_observer"]()
@@ -154,12 +174,12 @@ class ApiInventoryTests(unittest.TestCase):
             ),
         ):
             result = run_api_inventory_query(
-                self.target.steamid, key="fixture", round_id="round-1", **kwargs
+                self.target.steamid, key="fixture", round_id=round_id, **kwargs
             )
         return result, request
 
     def save(self, first=None, second=None):
-        result, _ = self.query(first, second)
+        result, _ = self.query(first, second, round_id=scheduled_job(self.target).id)
         snapshot = store_snapshot(self.target, unify_inventory(result))
         db.session.commit()
         return snapshot
@@ -344,7 +364,7 @@ class ApiInventoryTests(unittest.TestCase):
             ),
             mock.patch.object(engine.time, "sleep"),
         ):
-            result = run_api_inventory_query(self.target.steamid, key="fixture")
+            result = run_api_inventory_query(self.target.steamid, key="fixture", round_id=scheduled_job(self.target).id)
         store_snapshot(self.target, unify_inventory(result))
         db.session.commit()
         self.assertFalse(result["quality"]["comparable"])
@@ -432,21 +452,35 @@ class ApiInventoryTests(unittest.TestCase):
 
     def test_all_job_kinds_use_same_api_engine_and_charge_real_requests(self):
         for kind in ("initial", "manual", "instant", "daily", "daily_light"):
-            result, _ = self.query()
-            job = ScanJob(
-                target_id=self.target.id,
-                steamid=self.target.steamid,
-                kind=kind,
-                status="running",
-            )
-            db.session.add(job)
+            if kind in {"daily", "daily_light"}:
+                job = scheduled_job(self.target, status="running")
+                self.assertEqual(job.kind, kind)
+            else:
+                job = ScanJob(
+                    target_id=self.target.id,
+                    steamid=self.target.steamid,
+                    kind=kind,
+                    status="running",
+                )
+                db.session.add(job)
             db.session.commit()
+            result, _ = self.query(round_id=job.id)
             with mock.patch(
                 "cs2_inventory.worker.run_api_inventory_query", return_value=result
             ) as query:
                 process_job(job.id)
             self.assertEqual(query.call_count, 1)
             self.assertEqual(job.status, "completed")
+            if kind == "initial":
+                initial = Snapshot.query.one()
+                self.assertIsNone(initial.scheduled_slot)
+                path = f"/api/monitors/{self.target.id}"
+                user, admin = self.client(self.user), self.client(self.admin)
+                self.assertEqual(user.get(path).json["history"], [])
+                self.assertIsNone(user.get(path).json["snapshot"])
+                self.assertEqual(user.get(f"{path}/snapshots/{initial.id}").status_code, 404)
+                self.assertEqual(admin.get(path).json["snapshot"]["id"], initial.id)
+                self.assertEqual(admin.get(f"{path}/snapshots/{initial.id}").status_code, 200)
         self.assertEqual(sum(row.credits for row in QuotaUsage.query.all()), 30)
 
     def test_pruning_preserves_day_last_complete_and_latest_context(self):
@@ -468,14 +502,9 @@ class ApiInventoryTests(unittest.TestCase):
 
     def test_worker_commits_protected_items_before_other_request_finishes(self):
         before = self.save()
-        job = ScanJob(
-            target_id=self.target.id,
-            steamid=self.target.steamid,
-            status="running",
-            kind="daily",
-        )
-        db.session.add(job)
+        job = scheduled_job(self.target, status="running")
         db.session.commit()
+        progress = []
 
         def response(url, params, **kwargs):
             kwargs["request_observer"]()
@@ -489,6 +518,8 @@ class ApiInventoryTests(unittest.TestCase):
             self.assertEqual([item.asset_key for item in latest.items], ["103"])
             self.assertEqual(latest.coverage, "partial")
             self.assertEqual(self.target.last_success_at, before.scanned_at)
+            self.assertIsNone(latest.scheduled_slot)
+            progress.append(latest.id)
             raise engine.SteamQueryError("HTTP 451: unavailable")
 
         with (
@@ -508,6 +539,15 @@ class ApiInventoryTests(unittest.TestCase):
             before.id,
         )
         self.assertEqual(self.target.scan_status, "partial")
+        self.assertEqual(len(progress), 1)
+        path = f"/api/monitors/{self.target.id}"
+        user, admin = self.client(self.user), self.client(self.admin)
+        final = Snapshot.query.order_by(Snapshot.id.desc()).first()
+        self.assertIsNotNone(final.scheduled_slot)
+        self.assertEqual([row["id"] for row in user.get(path).json["history"]], [final.id, before.id])
+        self.assertIn(progress[0], [row["id"] for row in admin.get(path).json["history"]])
+        self.assertEqual(user.get(f"{path}/snapshots/{progress[0]}").status_code, 404)
+        self.assertEqual(admin.get(f"{path}/snapshots/{progress[0]}").status_code, 200)
 
     def test_compare_uses_last_complete_same_policy_on_exact_day(self):
         baseline = self.save()
@@ -533,6 +573,7 @@ class ApiInventoryTests(unittest.TestCase):
         result, _ = self.query(
             first=engine.SteamQueryError("HTTP 451: unavailable"),
             second=engine.SteamQueryError("HTTP 429: rate limited"),
+            round_id=scheduled_job(self.target).id,
         )
         self.assertIsNone(store_snapshot(self.target, unify_inventory(result)))
         db.session.commit()
@@ -559,6 +600,7 @@ class ApiInventoryTests(unittest.TestCase):
             self.target,
             {
                 "_assets": [{"asset_key": "999", "name": "旧混合物品", "amount": 1}],
+                "_quality": {"final": True, "scan_round": str(scheduled_job(self.target).id)},
                 "total_items": 1,
                 "item_types": 1,
                 "elapsed_ms": 1,
@@ -570,6 +612,7 @@ class ApiInventoryTests(unittest.TestCase):
         result, _ = self.query(
             first=engine.SteamQueryError("HTTP 451: unavailable"),
             second=engine.SteamQueryError("HTTP 451: unavailable"),
+            round_id=scheduled_job(self.target).id,
         )
         store_snapshot(self.target, unify_inventory(result))
         db.session.commit()

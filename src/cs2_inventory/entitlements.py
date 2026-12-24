@@ -125,7 +125,9 @@ def state_allows_monitor_write(user: User, *, now: datetime | None = None) -> bo
 
 
 def snapshot_query_for_user(user: User, target_id: int):
+    from .inventory_access import visible_snapshots
     query = Snapshot.query.filter_by(target_id=target_id).filter(Snapshot.coverage.notin_(["failed", "private"]))
+    query = visible_snapshots(query, user, [target_id])
     state = entitlement_state(user)
     if state in {"admin", "internal", "active", "active_permanent"}:
         return query
@@ -264,15 +266,13 @@ def protected_snapshot_ids(*, now: datetime | None = None) -> set[int]:
         if entitlement_state(user, now=now) != "grace":
             continue
         for sub in user.subscriptions:
-            row = Snapshot.query.filter(
-                Snapshot.target_id == sub.target_id,
+            rows = Snapshot.query.filter(
+                Snapshot.target_id == sub.target_id, Snapshot.scheduled_slot.is_not(None),
                 Snapshot.scanned_at <= user.activation_expires_at,
-            ).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).first()
-            if row:
-                result.add(row.id)
+            ).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
+            if rows:
+                result.add(rows[0].id)
                 from .inventory_views import complete_snapshot, section_snapshot_ids
-                rows = Snapshot.query.filter(Snapshot.target_id == sub.target_id,
-                    Snapshot.scanned_at <= user.activation_expires_at).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
                 result.update(section_snapshot_ids(rows))
                 complete = complete_snapshot(rows)
                 if complete:

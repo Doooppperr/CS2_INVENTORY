@@ -104,7 +104,10 @@ class PreferredInventoryTests(unittest.TestCase):
     def fallback_query(self, page, first=None):
         with mock.patch("cs2_inventory.api_inventory.fetch_visible_inventory", wraps=fetch_visible_inventory), \
              mock.patch.object(engine, "http_get_json", return_value=page):
-            return self.query(first=first, second=engine.SteamQueryError('HTTP 411: {"error":"NO_ITEMS"}'))[0]
+            return self.query(
+                first=first, second=engine.SteamQueryError('HTTP 411: {"error":"NO_ITEMS"}'),
+                round_id=fixtures.scheduled_job(self.target).id,
+            )[0]
 
     def post(self, user, path, body):
         client = self.client(user)
@@ -143,7 +146,7 @@ class PreferredInventoryTests(unittest.TestCase):
         self.assertFalse(after["sections_same_complete_round"])
 
     def test_old_v1_is_readable_but_not_v2_comparison_baseline(self):
-        result, _ = self.query()
+        result, _ = self.query(round_id=fixtures.scheduled_job(self.target).id)
         result["quality"]["source_policy"] = "api_only_v1"
         old = store_snapshot(self.target, unify_inventory(result))
         old.scanned_at = utcnow() - timedelta(days=1)
@@ -151,6 +154,10 @@ class PreferredInventoryTests(unittest.TestCase):
         current = self.save()
         self.assertFalse(snapshot_diff(current, old)["comparable"])
         data = self.client(self.user).get(f"/api/monitors/{self.target.id}/compare?days=1").json
+        self.assertEqual(data["current"]["id"], current.id)
+        self.assertEqual(self.client(self.user).get(
+            f"/api/monitors/{self.target.id}/snapshots/{old.id}"
+        ).status_code, 200)
         self.assertIsNone(data["baseline"])
 
     def test_only_super_admin_can_submit_and_no_rejected_charge(self):

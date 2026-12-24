@@ -228,7 +228,10 @@ class PlatformTests(unittest.TestCase):
             user = User.query.filter_by(username="cs2inventory_user").one()
             for index in range(18):
                 target, _job, _created = add_monitor(user, f"7656119{3000000000 + index:010d}")
-            target.last_success_at = expected
+            db.session.add(Snapshot(target=target, scanned_at=expected, coverage="complete",
+                                    scheduled_slot="2026-08-15-R2", total_items=0, item_types=0,
+                                    payload_gzip=b""))
+            target.last_success_at = expected + timedelta(hours=1)
             target.last_scan_at = expected + timedelta(hours=1)
             db.session.commit()
         data = self.client.get("/api/monitors?page=1").get_json()
@@ -586,11 +589,13 @@ class PlatformTests(unittest.TestCase):
                 "total_items": 1, "item_types": 1, "coverage": "ok", "elapsed_ms": 1,
                 "errors": [], "_quality": {"source_policy":"api_only_v1", "comparable": True}, "_assets": [{"asset_key": "old", "name": "Old", "amount": 1, "sources": []}],
             })
+            morning.scheduled_slot = "2026-08-30-R2"
             morning.scanned_at = datetime(2026, 8, 29, 23, 31)
             evening = store_snapshot(target, {
                 "total_items": 1, "item_types": 1, "coverage": "ok", "elapsed_ms": 1,
                 "errors": [], "_quality": {"source_policy":"api_only_v1", "comparable": True}, "_assets": [{"asset_key": "old", "name": "Old", "amount": 1, "sources": []}],
             })
+            evening.scheduled_slot = "2026-08-30-R3"
             evening.scanned_at = datetime(2026, 8, 30, 12, 1)
             db.session.commit()
             current = store_snapshot(target, {
@@ -600,6 +605,7 @@ class PlatformTests(unittest.TestCase):
                     {"asset_key": "new", "name": "New", "amount": 1, "sources": []},
                 ],
             })
+            current.scheduled_slot = "2026-09-06-R2"
             current.scanned_at = datetime(2026, 9, 5, 23, 31)
             db.session.commit()
             target_id, evening_id, current_id = target.id, evening.id, current.id

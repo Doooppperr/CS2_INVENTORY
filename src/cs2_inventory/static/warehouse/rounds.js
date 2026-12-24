@@ -34,22 +34,20 @@
     };
   }
 
-  // Check only the latest success while the user is reading current inventory.
+  // Check visible saved inventory while the user is reading the latest round.
   // No new scan is requested, and manual history/compare choices stay put.
   function watch(state, api, refresh) {
     let pending = false;
     const reading = () => !document.hidden && state.currentView === 'detail'
-      && !state.historicalDetail && state.user?.can_view_inventory_diagnostics
+      && !state.historicalDetail && !state.detail?.monitor?.updating
       && !document.getElementById('detailInventory').classList.contains('hidden');
     async function check() {
       const detail = state.detail;
       if (pending || !detail || !reading()) return;
       pending = true;
       try {
-        const data = await api('api/admin/scan-plans?target_ids=' + state.currentTarget);
-        const latest = data.plans?.[0]?.latest_success;
-        if (latest && detail === state.detail && reading()
-            && (detail.timeline || []).find(r => r.source === 'extra')?.ref !== 'a:' + latest.id) {
+        const data = await api('api/monitors/' + state.currentTarget + '/revision');
+        if (detail === state.detail && reading() && data.revision !== detail.revision) {
           await refresh(state.currentTarget);
         }
       } catch { /* A transient refresh error leaves the open scan intact. */ }

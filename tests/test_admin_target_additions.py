@@ -10,6 +10,7 @@ from sqlalchemy import event
 
 from cs2_inventory.database import db
 from cs2_inventory.models import ScanJob, Snapshot, SnapshotItem, SteamTarget
+from cs2_inventory.scheduling import scheduled_slot_key
 from tests.test_admin_workspace import ADMIN, MEMBER, PASSWORD, fixture
 
 NOW = datetime(2026, 11, 19, 6, 1, tzinfo=timezone.utc)
@@ -19,6 +20,7 @@ def add_snapshot(target, t, entries):
     ctx = {s: {"complete": True, "scanned_at": t.isoformat()} for s in ("protected", "other")}
     quality = {"comparable": True, "source_policy": "api_preferred_v2", "api_contexts": ctx}
     row = Snapshot(target=target, scanned_at=t, coverage="complete", total_items=sum(x[3] for x in entries),
+                   scheduled_slot=scheduled_slot_key(t),
                    item_types=len(entries), payload_gzip=gzip.compress(json.dumps({"quality": quality}).encode()))
     db.session.add(row)
     for key, title, market, amount, held, context, first_seen in entries:

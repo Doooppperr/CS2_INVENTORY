@@ -80,15 +80,17 @@ def timeline(target, user):
     return result
 
 
-def _extra_items(run):
+def _extra_items(run, *, aliases=None, seen=None):
     """Adapt the worker's archived asset list in memory, without canonicalization writes."""
     assets = json.loads(gzip.decompress(run.payload_gzip))
     if not isinstance(assets, list):
         return None
-    aliases = localization_map(current_app.config.get("ITEM_LANGUAGE", "schinese"))
-    seen = dict(TargetAssetHistory.query.with_entities(
-        TargetAssetHistory.asset_key, TargetAssetHistory.first_seen_at,
-    ).filter_by(target_id=run.target_id).filter(TargetAssetHistory.first_seen_at <= run.finished_at).all())
+    if aliases is None:
+        aliases = localization_map(current_app.config.get("ITEM_LANGUAGE", "schinese"))
+    if seen is None:
+        seen = dict(TargetAssetHistory.query.with_entities(
+            TargetAssetHistory.asset_key, TargetAssetHistory.first_seen_at,
+        ).filter_by(target_id=run.target_id).filter(TargetAssetHistory.first_seen_at <= run.finished_at).all())
     items = {}
     for asset in assets:
         if not isinstance(asset, dict):
@@ -121,9 +123,9 @@ def _extra_items(run):
     return list(items.values())
 
 
-def _extra_snapshot(run):
+def _extra_snapshot(run, *, aliases=None, seen=None):
     try:
-        items = _extra_items(run)
+        items = _extra_items(run, aliases=aliases, seen=seen)
     except (OSError, EOFError, zlib.error, TypeError, ValueError, OverflowError):
         return None
     if items is None:

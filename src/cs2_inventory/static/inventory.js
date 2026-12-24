@@ -405,7 +405,7 @@ $('subscriptionTools').onsubmit=async event=>{
  await busy(button,'正在添加…',async()=>{try{
   const d=await api('api/monitors',{method:'POST',body:JSON.stringify({steamid})});
   field.value='';state.page=1;$('monitorSearch').value='';warehouse.resetFilters();warehouse.showAdd(false);
-  await loadMonitors();msg(d.job_id?'已添加，首次扫描已进入队列':'已添加，已使用最近一次库存记录',true);
+  await loadMonitors();msg(d.monitor?.last_success_at?'已添加':state.user.can_view_inventory_diagnostics?'已添加，正在扫描':'已添加，等待定时扫描',true);
  }catch(e){msg(e.message)}});
  button.disabled=field.disabled;
 };
