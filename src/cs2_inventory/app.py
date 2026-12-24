@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, time, timedelta, timezone
+from datetime import timezone
 
 from flask import Flask, abort, jsonify, render_template, request
 from sqlalchemy import func, text
@@ -42,6 +42,7 @@ from .entitlements import (
     snapshot_query_for_user,
     state_allows_monitor_write,
 )
+from .inventory_comparison import compare_scans, historical_snapshot, with_timeline
 from .inventory_views import (
     business_payload,
     complete_snapshot,
@@ -50,7 +51,6 @@ from .inventory_views import (
     target_additions,
 )
 from .models import (
-    BEIJING_TIMEZONE,
     ActivationCode,
     ItemNameLocalization,
     LocalizationJob,
@@ -64,7 +64,6 @@ from .models import (
     beijing_iso,
     utcnow,
 )
-from .observation import snapshot_quality
 from .password_vault import recover_user_password, set_user_password
 from .query_jobs import enqueue_queries, validate_entries
 from .scheduling import SCHEDULED_ROUNDS
@@ -76,7 +75,6 @@ from .services import (
     maintenance_active,
     monitor_public,
     quota_status,
-    snapshot_diff,
     snapshot_public,
     state_get,
     state_set,
@@ -443,33 +441,31 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
                 return jsonify({"error": str(exc)}), 400
             except LookupError as exc:
                 return jsonify({"error": str(exc)}), 404
-        history = snapshot_query_for_user(user, target.id).order_by(Snapshot.scanned_at.desc()).all()
+        history = snapshot_query_for_user(user, target.id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
         latest = complete_snapshot([row for row in history if is_api_snapshot(row)])
         if admin_view:
             monitor = target_public(target, include_latest=False, user=user)
             monitor.update(target_names([target], user, subscriber)[target.id])
         else:
             monitor = target_public(target, include_latest=False, user=user) if subscription is None else monitor_public(subscription, user, include_latest=False)
-        return jsonify({
+        detail = {
             "monitor": monitor,
             "snapshot": snapshot_public(latest) if latest else None,
             "history": [snapshot_public(row, include_items=False) for row in history],
             **inventory_view(target.id, user, rows=history),
-        })
+        }
+        return jsonify(with_timeline(target, user, detail))
 
-    @app.get("/api/monitors/<int:target_id>/snapshots/<int:snapshot_id>")
+    @app.get("/api/monitors/<int:target_id>/snapshots/<snapshot_id>")
     @login_required
     def monitor_snapshot(user, target_id, snapshot_id):
         access = accessible_target(user, target_id)
-        snapshot = snapshot_query_for_user(user, target_id).filter(Snapshot.id == snapshot_id).first() if access else None
-        if not access or not snapshot:
+        if not access:
             return jsonify({"error": "快照不存在"}), 404
-        target, _subscription = access
-        candidates = snapshot_query_for_user(user, target.id).filter(
-            Snapshot.scanned_at < snapshot.scanned_at
-        ).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
-        previous = complete_snapshot([row for row in candidates if snapshot_quality(row).get("source_policy") == snapshot_quality(snapshot).get("source_policy")])
-        return jsonify({"snapshot": snapshot_public(snapshot), "diff": snapshot_diff(snapshot, previous)})
+        try:
+            return jsonify(historical_snapshot(access[0], user, snapshot_id))
+        except (LookupError, ValueError):
+            return jsonify({"error": "快照不存在"}), 404
 
     @app.get("/api/monitors/<int:target_id>/compare")
     @login_required
@@ -477,49 +473,12 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         access = accessible_target(user, target_id)
         if not access:
             return jsonify({"error": "监控不存在"}), 404
-        target, _subscription = access
-        days = request.args.get("days", type=int)
-        if days not in {1, 3, 7}:
-            return jsonify({"error": "对比天数只支持 1、3、7"}), 400
-        current_rows = (
-            snapshot_query_for_user(user, target.id)
-            .order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc())
-            .all()
-        )
-        current = complete_snapshot([row for row in current_rows if is_api_snapshot(row)])
-        if not current:
-            return jsonify({
-                "days": days,
-                "requested_baseline_date": None,
-                "baseline_selection": "beijing_calendar_day_latest",
-                "current": None,
-                "baseline": None,
-                "diff": None,
-            })
-        current_time = current.scanned_at
-        if current_time.tzinfo is None:
-            current_time = current_time.replace(tzinfo=timezone.utc)
-        target_date = current_time.astimezone(BEIJING_TIMEZONE).date() - timedelta(days=days)
-        local_start = datetime.combine(target_date, time.min, tzinfo=BEIJING_TIMEZONE)
-        utc_start = local_start.astimezone(timezone.utc).replace(tzinfo=None)
-        utc_end = (local_start + timedelta(days=1)).astimezone(timezone.utc).replace(tzinfo=None)
-        baseline_rows = (
-            snapshot_query_for_user(user, target.id).filter(
-                Snapshot.scanned_at >= utc_start,
-                Snapshot.scanned_at < utc_end,
-            )
-            .order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc())
-            .all()
-        )
-        baseline = complete_snapshot([row for row in baseline_rows if snapshot_quality(row).get("source_policy") == snapshot_quality(current).get("source_policy")])
-        return jsonify({
-            "days": days,
-            "requested_baseline_date": target_date.isoformat(),
-            "baseline_selection": "beijing_calendar_day_latest",
-            "current": snapshot_public(current),
-            "baseline": snapshot_public(baseline, include_items=False) if baseline else None,
-            "diff": snapshot_diff(current, baseline) if baseline else None,
-        })
+        try:
+            return jsonify(compare_scans(access[0], user, request.args))
+        except LookupError as error:
+            return jsonify({"error": str(error)}), 404
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
 
     @app.delete("/api/monitors/<int:target_id>")
     @login_required

@@ -194,7 +194,7 @@ async function openDetail(id){
   $('detailMeta').textContent=[m.remark&&m.persona_name!==m.remark?m.persona_name:null,m.steamid!==$('detailTitle').textContent?m.steamid:null].filter(Boolean).join(' · ');
   const show=!!state.user.can_view_inventory_diagnostics;$('detailQuality').classList.toggle('hidden',!show);
   $('detailQuality').innerHTML=show?`<details><summary>扫描诊断</summary><p>${esc(d.monitor.scan_label||statusText(d.monitor.scan_status))} · ${esc(d.monitor.last_error||'')}</p><pre style="white-space:pre-wrap">${esc(JSON.stringify(d.diagnostics||{},null,2))}</pre></details>`:'';
-  if(first){inventoryLimit=inventoryPageSize;state.historicalDetail=null;$('itemSearch').value=params.get('item')||'';$('protectedOnly').checked=params.get('protected')==='1';}renderDetailSummary();renderItems();if(!$('detailChanges').classList.contains('hidden'))await loadComparison(state.compareDays||1);
+  if(first){inventoryLimit=inventoryPageSize;state.historicalDetail=null;$('itemSearch').value=params.get('item')||'';$('protectedOnly').checked=params.get('protected')==='1';}renderDetailSummary();renderItems();if(!$('detailChanges').classList.contains('hidden'))mountComparison();
   if(retrying)$('detailTitle').focus();
   if(d.monitor.updating)state.detailPoll=setTimeout(()=>{if(state.currentView==='detail')openDetail(id).catch(()=>{});},3000);
 }
@@ -208,7 +208,10 @@ function renderDetailSummary(){
  $('detailTotal').textContent=d.total_items??'—';
  $('detailTypes').textContent=(snap?snap.item_types:(d.last_complete_snapshot_id?d.snapshot?.item_types:null))??'—';
  $('detailProtected').textContent=protectedCount??'—';
- $('detailTimeLabel').textContent=snap?'快照记录时间':'完整库存更新时间';
+ const rounds=state.detail.timeline||[];
+ const inventory=$('detailInventoryTab').getAttribute('aria-pressed')==='true';
+ WarehouseRounds.render(rounds,snap,showSavedRound,inventory);
+ $('detailTimeLabel').textContent=!$('inventoryRound').hidden?'库存时间':snap?'快照记录时间':'完整库存更新时间';
  $('detailTime').textContent=fmt(snap?snap.scanned_at:d.last_complete_snapshot_at);
  $('historicalContext').hidden=!snap;
  $('historicalDate').textContent=snap?fmt(snap.scanned_at):'';
@@ -240,13 +243,42 @@ function renderItems(reveal=false){
  $('itemMore').hidden=shown>=count;$('clearItemFilters').hidden=!q&&!only;
  if(reveal)$('itemRows').querySelector('[data-new-item]')?.focus();
 }
-async function loadComparison(days){state.compareDays=days;$('compareSwitch').querySelectorAll('button').forEach(b=>{const active=Number(b.dataset.days)===days;b.classList.toggle('active',active);b.classList.toggle('ghost',!active);b.setAttribute('aria-pressed',String(active));b.disabled=true});$('compareContent').innerHTML='<p class="meta">正在读取变化记录…</p>';try{state.comparison=await api(`api/monitors/${state.currentTarget}/compare?days=${days}`);renderComparison()}catch(e){$('compareContent').innerHTML=`<p class="error">${esc(e.message)}</p><button type="button" class="ghost" id="comparisonRetry">重新读取变化记录</button>`;$('comparisonRetry').onclick=()=>loadComparison(days)}finally{$('compareSwitch').querySelectorAll('button').forEach(b=>b.disabled=false)}}
+let comparisonRequest, comparisonSignature, unmountComparison;
+function mountComparison(){
+  const rows=state.detail.timeline||[];
+  const signature=state.currentTarget+'|'+rows.map(r=>r.ref).join('|');
+  if(comparisonSignature===signature)return;
+  comparisonSignature=signature;
+  comparisonRequest?.abort();
+  unmountComparison?.();
+  $('compareContent').replaceChildren();
+  unmountComparison=InventoryComparison.mount($('comparisonPicker'),rows,loadComparison);
+}
+async function loadComparison(from,to){
+  comparisonRequest?.abort();
+  const request=comparisonRequest=new AbortController();
+  const target=state.currentTarget, query=new URLSearchParams({from,to});
+  $('compareContent').innerHTML='<p class="meta">正在读取变化记录…</p>';
+  try{
+    const data=await api(`api/monitors/${target}/compare?${query}`, {signal:request.signal});
+    if(request.signal.aborted || state.currentTarget!==target)return;
+    state.comparison=data;
+    renderComparison();
+  }catch(e){
+    if(request.signal.aborted || state.currentTarget!==target)return;
+    $('compareContent').innerHTML=`<p class="error">${esc(e.message)}</p><button type="button" class="ghost" id="comparisonRetry">重新读取变化记录</button>`;
+    $('comparisonRetry').onclick=()=>loadComparison(from,to);
+  }
+}
 function renderComparison(){
   const d=state.comparison,f=d?.diff,show=!!state.user.can_view_inventory_diagnostics;
-  if(!d?.baseline||!d.current||!f){const message=!d?.current?'还没有完整库存可供对比。':`${d.requested_baseline_date||state.compareDays+' 天前'}没有可对比的完整库存。`;$('compareContent').innerHTML=`<div class="empty">${esc(message)}</div>`;return;}
-  const rows=[...(f.added||[]).map(x=>({...x,l:'新增',v:`+${x.count} 件`})),...(f.removed||[]).map(x=>({...x,l:'移除',v:`−${x.count} 件`})),...(f.changed||[]).map(x=>({...x,l:'数量',v:`${x.before} → ${x.after} 件`})),...(f.reappeared||[]).map(x=>({...x,l:'再次出现',v:`${x.count} 件`}))];
+  if(!d?.baseline||!d.current||!f){$('compareContent').textContent='没有可对比的完整库存';return;}
+  const totals = [['库存', x=>x.total_items],['黄锁',x=>x.inventory_sections?.protected?.total_items]]
+    .filter(([,read])=>read(d.baseline)!=null && read(d.current)!=null)
+    .map(([label,read])=>`<span>${label} <b>${read(d.baseline)} → ${read(d.current)} 件</b></span>`).join('');
+  const rows=WarehouseRounds.changes(f);
   const diagnostic=show?`<details><summary>对比诊断</summary><p>${esc(f.comparison_note||'')}</p>${[...(f.unconfirmed||[]).map(x=>({...x,label:'本轮未确认'})),...(f.pending||[]).map(x=>({...x,label:'待核实观察'})),...(f.historical_closed||[]).map(x=>({...x,label:'历史观察结束'}))].map(x=>`<p>${x.label} · ${esc(x.name)} · ${x.count} 件</p>`).join('')}</details>`:'';
-  $('compareContent').innerHTML=`<p class="meta">${fmt(d.baseline.scanned_at)} → ${fmt(d.current.scanned_at)}</p><div class="items">${rows.length?rows.map(x=>`<div class="item-row diff-row"><span class="diff-badge">${x.l}</span><span>${esc(x.name)}</span><span class="qty">${esc(x.v)}</span></div>`).join(''):'<div class="empty">两次库存对比没有已确认的新增、减少或数量变化。</div>'}</div>${diagnostic}`;
+  $('compareContent').innerHTML=`<div class="meta comparison-totals">${totals}</div><div class="items">${rows.length?rows.map(x=>`<div class="item-row diff-row"><span class="diff-badge">${x.l}</span><span>${esc(x.name)}</span><span class="qty">${esc(x.v)}</span></div>`).join(''):'<div class="empty">库存数量没有变化</div>'}</div>${diagnostic}`;
 }
 
 const listGeneration={user:0,target:0};
@@ -380,7 +412,7 @@ $('subscriptionTools').onsubmit=async event=>{
 $('prev').onclick=async()=>{if(state.page>1){state.page--;syncRootUrl();await loadMonitors()}};$('next').onclick=async()=>{if(state.page<state.pages){state.page++;syncRootUrl();await loadMonitors()}};$('backDetail').onclick=returnFromInventory;$('deleteMonitor').onclick=()=>{if(state.currentTarget&&confirm('\u53d6\u6d88\u6b64\u76d1\u63a7\uff1f'))busy($('deleteMonitor'),'...',async()=>{try{await api(`api/monitors/${state.currentTarget}`,{method:'DELETE'});location.href=rootStateUrl('monitors')}catch(e){toast(e.message,false)}})};function resetInventoryList(){inventoryLimit=inventoryPageSize;renderItems();}
 $('itemSearch').oninput=resetInventoryList;$('protectedOnly').onchange=resetInventoryList;$('itemSort').onchange=resetInventoryList;
 $('itemMore').onclick=()=>{inventoryLimit+=inventoryPageSize;renderItems(true);};
-$('clearItemFilters').onclick=()=>{$('itemSearch').value='';$('protectedOnly').checked=false;resetInventoryList();$('itemSearch').focus();};$('compareSwitch').querySelectorAll('button').forEach(b=>b.onclick=()=>loadComparison(Number(b.dataset.days)));
+$('clearItemFilters').onclick=()=>{$('itemSearch').value='';$('protectedOnly').checked=false;resetInventoryList();$('itemSearch').focus();};
 $('userPrev').onclick=async()=>{if(state.adminUserPage>1){state.adminUserPage--;syncRootUrl();await loadAdmin()}};$('userNext').onclick=async()=>{if(state.adminUserPage<state.adminUserPages){state.adminUserPage++;syncRootUrl();await loadAdmin()}};$('targetPrev').onclick=async()=>{if(state.adminTargetPage>1){state.adminTargetPage--;syncRootUrl();await loadAdmin()}};$('targetNext').onclick=async()=>{if(state.adminTargetPage<state.adminTargetPages){state.adminTargetPage++;syncRootUrl();await loadAdmin()}};$('createUserForm').onsubmit=async e=>{e.preventDefault();await busy($('createUser'),'...',async()=>{try{await api('api/admin/users',{method:'POST',body:JSON.stringify({username:$('newUsername').value.trim(),password:$('newPassword').value,plan:$('newPlan').value,monitor_limit:Number($('newLimit').value)})});state.adminUserQuery=$('newUsername').value.trim();state.adminUserState=$('adminUserState').value='';state.adminUserPage=1;state.adminUserTask='list';adminTools.setUserSearch(state.adminUserQuery);$('newUsername').value='';$('newPassword').value='';toast('\u5ba2\u6237\u8d26\u6237\u5df2\u521b\u5efa');await loadAdmin()}catch(x){toast(x.message,false)}})};$('passwordCancel').onclick=()=>$('passwordDialog').close();$('passwordResetForm').onsubmit=async e=>{e.preventDefault();await busy($('passwordConfirm'),'...',async()=>{try{await adminPatch(state.resetUserId,{new_password:$('adminNewPassword').value});const row=$('users').querySelector(`tr[data-customer="${state.resetUserId}"]`);if(row)row.querySelector('.customer-action-result').textContent='密码已重置';$('passwordDialog').close();toast('密码已重置');}catch(x){toast(x.message,false)}})};$('remarkCancel').onclick=()=>$('remarkDialog').close();$('remarkForm').onsubmit=async e=>{e.preventDefault();await busy($('remarkSave'),'...',async()=>{try{await api(`api/monitors/${state.remarkTargetId}`,{method:'PATCH',body:JSON.stringify({remark:$('remarkInput').value})});$('remarkDialog').close();toast('\u5907\u6ce8\u5df2\u66f4\u65b0');await refreshWarehouses()}catch(x){toast(x.message,false)}})};{
  const form=$('redeemCodeForm'),field=$('activationCode'),button=$('redeemCode'),feedback=$('activationFeedback'),receipt=$('activationReceipt');
  field.oninput=()=>{field.removeAttribute('aria-invalid');feedback.textContent='';receipt.textContent='';};
@@ -474,28 +506,35 @@ async function loadQueryHistory(){
 $('historyListRetry').onclick=()=>loadQueryHistory();
 $('queryHistoryPrev').onclick=()=>{clearHistoryFocus();state.queryHistoryPage=Math.max(1,state.queryHistoryPage-1);loadQueryHistory().catch(e=>toast(e.message,false))};
 $('queryHistoryNext').onclick=()=>{clearHistoryFocus();state.queryHistoryPage=Math.min(state.queryHistoryPages,state.queryHistoryPage+1);loadQueryHistory().catch(e=>toast(e.message,false))};
+async function showSavedRound(ref){
+  if(!ref){detailTab('inventory');return true;}
+  const serial=++snapshotRead,target=state.currentTarget;
+  try{
+    const data=await api(`api/monitors/${target}/snapshots/${encodeURIComponent(ref)}`);
+    if(serial!==snapshotRead || target!==state.currentTarget || state.currentView!=='detail')return false;
+    detailTab('inventory',data.snapshot);
+    return true;
+  }catch(error){if(serial===snapshotRead)toast(error.message,false);return false;}
+}
 function detailTab(tab,snapshot=null){
  snapshotRead++;
  if(state.historicalDetail!==snapshot)inventoryLimit=inventoryPageSize;
  state.historicalDetail=tab==='inventory'?snapshot:null;
- renderDetailSummary();
  for(const [key,id] of [['inventory','detailInventory'],['changes','detailChanges'],['history','detailHistory']])$(id).classList.toggle('hidden',tab!==key);
  for(const [key,id] of [['inventory','detailInventoryTab'],['changes','detailChangesTab'],['history','detailHistoryTab']]){const active=tab===key;$(id).classList.toggle('ghost',!active);$(id).setAttribute('aria-pressed',String(active));}
- if(tab==='changes')loadComparison(state.compareDays||1);
+ renderDetailSummary();
+ if(tab==='changes')mountComparison();
  if(tab==='history'){
  const rows=state.detail?.history||[];
- $('detailHistory').innerHTML=rows.length?rows.map(x=>`<div class="history-row"><div><b>${fmt(x.scanned_at)}</b><p class="meta">库存 ${x.total_items??'—'} 件</p></div><button class="ghost snapshot-open" data-id="${x.id}">查看记录</button></div>`).join(''):'<div class="empty">暂无库存历史</div>';
+ $('detailHistory').innerHTML=rows.length?rows.map(x=>`<div class="history-row"><div><b>${fmt(x.scanned_at)}${x.source==='extra'?' · 加扫':''}</b><p class="meta">库存 ${x.total_items??'—'} 件</p></div><button class="ghost snapshot-open" data-id="${x.id}">查看记录</button></div>`).join(''):'<div class="empty">暂无库存历史</div>';
  $('detailHistory').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
-  const serial=++snapshotRead,target=state.currentTarget;
   b.setAttribute('aria-busy','true');b.textContent='正在读取…';
-  try{const d=await api(`api/monitors/${target}/snapshots/${b.dataset.id}`);
-   if(serial!==snapshotRead || target!==state.currentTarget || state.currentView!=='detail')return;
-   detailTab('inventory',d.snapshot);$('currentInventory').focus();
-  }catch(e){if(serial===snapshotRead)toast(e.message,false);}
+  try{if(await showSavedRound(b.dataset.id))$('currentInventory').focus();}
   finally{b.removeAttribute('aria-busy');b.textContent='查看记录';}
  });
  }else if(tab==='inventory'){renderItems();}
 }
+if(detailMatch)WarehouseRounds.watch(state,api,openDetail);
 $('retryDetail').onclick=()=>openDetail(Number(detailMatch[1]));
 $('currentInventory').onclick=()=>{detailTab('inventory');$('detailInventoryTab').focus();};
 $('detailInventoryTab').onclick=()=>detailTab('inventory');$('detailChangesTab').onclick=()=>detailTab('changes');$('detailHistoryTab').onclick=()=>detailTab('history');

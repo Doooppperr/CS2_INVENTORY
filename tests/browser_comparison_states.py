@@ -14,30 +14,30 @@ def run():
         try:
             p = check.page
             url = "**/api/monitors/1/compare?*"
+            pairs = []
             def compare(route):
-                days = parse_qs(urlsplit(route.request.url).query)["days"][0]
-                if days == "7":
+                query = parse_qs(urlsplit(route.request.url).query)
+                pair = (query["from"][0], query["to"][0])
+                pairs.append(pair)
+                if len(pairs) == 3:
                     route.fulfill(status=503, json={"error": "临时中断"})
                     return
-                current = {"scanned_at": "2026-11-19T07:00:00+08:00"}
-                baseline = None if days == "1" else {"scanned_at": "2026-11-16T07:00:00+08:00"}
-                changes = {} if baseline else None
-                route.fulfill(json={"current": current, "baseline": baseline, "diff": changes,
-                                    "requested_baseline_date": "2026-11-18"})
+                route.fulfill(json={"current": {"total_items": 5}, "baseline": {"total_items": 5},
+                                    "diff": {}})
             p.route(url, compare)
             p.goto("/app/monitors/1")
             expect(p.locator("#detailData")).to_be_visible()
             p.locator("#detailChangesTab").click()
-            expect(p.locator("#compareContent")).to_contain_text("2026-11-18")
+            expect(p.locator("#compareContent")).to_contain_text("库存数量没有变化")
+            p.locator("#compareFrom").select_option(index=2)
+            expect(p.locator("#compareContent")).to_contain_text("库存数量没有变化")
             p.locator('#compareSwitch [data-days="3"]').click()
-            expect(p.locator("#compareContent")).to_contain_text("没有已确认的")
-            p.locator('#compareSwitch [data-days="7"]').click()
             expect(p.locator("#comparisonRetry")).to_be_visible()
-            p.unroute(url)
             p.locator("#comparisonRetry").click()
             expect(p.locator("#comparisonRetry")).to_be_hidden()
-            expect(p.locator('#compareSwitch [data-days="7"]')).to_have_attribute("aria-pressed", "true")
-            print("missing_baseline=PASS; no_change=PASS; retry_with_period=PASS")
+            expect(p.locator('#compareSwitch [data-days="3"]')).to_have_attribute("aria-pressed", "true")
+            assert len(set(pairs)) == 3 and pairs[-1] == pairs[-2]
+            print("custom_pair=PASS; no_change=PASS; retry_with_pair=PASS")
         finally:
             check.tearDown()
     finally:

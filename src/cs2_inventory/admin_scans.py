@@ -4,17 +4,21 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import zlib
 from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, request
 from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import undefer
 
 from .auth import can_inventory_diagnostics, require_csrf, super_admin_required
 from .database import db
 from .extra_scans import AdminScanPlan, AdminScanRun, enqueue_private_run
+from .inventory_timeline import complete_extra_runs
 from .models import SteamTarget, beijing_iso, utcnow
+from .observation import reliable_id
 from .scheduling import BASE_TIMES
 
 admin_scans_bp = Blueprint("admin_scans", __name__, url_prefix="/api/admin/scan-plans")
@@ -75,17 +79,55 @@ def _run_json(run):
                 total_items=run.total_items, item_types=run.item_types, coverage=run.coverage)
 
 
-def _recent(ids, *, success=False):
-    query = db.session.query(func.max(AdminScanRun.id)).filter(AdminScanRun.target_id.in_(ids))
-    if success:
-        query = query.filter(AdminScanRun.status == "success")
-    latest = query.group_by(AdminScanRun.target_id)
-    return {row.target_id: row for row in AdminScanRun.query.filter(AdminScanRun.id.in_(latest))}
+def _protected_items(run):
+    """A bad archive must not replace the regular counts or break other cards."""
+    try:
+        assets = json.loads(gzip.decompress(run.payload_gzip))
+        if not isinstance(assets, list):
+            return None
+        seen = set()
+        total = protected = 0
+        for asset in assets:
+            if not isinstance(asset, dict):
+                return None
+            key = str(asset.get("asset_key") or "")
+            amount = int(asset.get("amount", 1))
+            if not reliable_id(key) or key in seen or amount <= 0 or not asset.get("name"):
+                return None
+            seen.add(key)
+            total += amount
+            if asset.get("is_trade_protected"):
+                protected += amount
+        return protected if total == run.total_items else None
+    except (OSError, EOFError, zlib.error, TypeError, ValueError, OverflowError):
+        return None
 
 
-def _response(targets, plans, now):
+def _recent_successes(ids, include_counts):
+    run = AdminScanRun
+    rank = func.row_number().over(
+        partition_by=run.target_id, order_by=(run.finished_at.desc(), run.id.desc()),
+    ).label("position")
+    ranked = complete_extra_runs().filter(run.target_id.in_(ids)).with_entities(run.id, rank).subquery()
+    recent = run.query.join(ranked, run.id == ranked.c.id).filter(ranked.c.position == 1)
+    if include_counts:
+        # Fetch only one payload per visible target, in the same SQL query.
+        recent = recent.options(undefer(run.payload_gzip))
+    result = {}
+    for row in recent.yield_per(20):
+        data = _run_json(row)
+        if include_counts:
+            data["protected_items"] = _protected_items(row)
+        result[row.target_id] = data
+    return result
+
+
+def _response(targets, plans, now, *, include_counts=False):
     ids = [target.id for target in targets]
-    latest, successful = _recent(ids), _recent(ids, success=True)
+    newest = db.session.query(func.max(AdminScanRun.id)).filter(AdminScanRun.target_id.in_(ids))
+    latest = {row.target_id: row for row in AdminScanRun.query.filter(
+        AdminScanRun.id.in_(newest.group_by(AdminScanRun.target_id)))}
+    successful = _recent_successes(ids, include_counts)
     cost = current_app.config["REQUESTS_PER_SCAN"] * current_app.config["INVENTORY_CREDITS_PER_REQUEST"]
     rows = []
     for target in targets:
@@ -104,7 +146,7 @@ def _response(targets, plans, now):
             times=plan.times if active else [], interval_minutes=plan.interval_minutes if active else None,
             expires_at=beijing_iso(plan.expires_at) if active else None, next_scan_at=beijing_iso(next_at),
             estimated_extra_24h=count, estimated_credits_24h=count * cost,
-            latest=_run_json(latest.get(target.id)), latest_success=_run_json(successful.get(target.id)),
+            latest=_run_json(latest.get(target.id)), latest_success=successful.get(target.id),
         ))
     total = sum(row["estimated_extra_24h"] for row in rows)
     return jsonify(plans=rows, base_times=BASE_TIMES,
@@ -136,7 +178,7 @@ def list_plans(_user):
             abort(400, description="无效的仓库编号")
         ids = _ids([int(v) for v in values])
         plans = {row.target_id: row for row in AdminScanPlan.query.filter(AdminScanPlan.target_id.in_(ids))}
-    return _response(_targets(ids), plans, utcnow())
+    return _response(_targets(ids), plans, utcnow(), include_counts=request.args.get("include_counts") == "1")
 
 
 @admin_scans_bp.post("/estimate", defaults={"preview": True})

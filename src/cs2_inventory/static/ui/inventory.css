@@ -179,3 +179,29 @@
   #detailView .diff-row { grid-template-columns: minmax(0, 1fr) auto; }
   #detailView .diff-row .diff-badge { grid-column: 1 / -1; }
 }
+
+#detailView #inventoryRound {
+  width: 100%;
+  max-width: 272px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 24px 4px 0;
+  background-color: transparent;
+  border: 0;
+  font: 500 14px/24px var(--ui-font);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#detailView #inventoryRound option { background: var(--panel); color: var(--text); }
+#detailView :is(#inventoryRound, #detailTime)[hidden] { display: none; }
+#detailChanges .section-title { margin-top: 0; gap: 16px; flex-wrap: wrap; }
+#detailChanges .comparison-totals { display: flex; gap: 8px 32px; flex-wrap: wrap; margin: 16px 0 24px; }
+#detailChanges .comparison-totals b { font-weight: 500; color: var(--text); }
+@media (max-width: 880px) {
+  #detailView .detail-stats:has(#inventoryRound:not([hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  #detailView .stat:has(#inventoryRound:not([hidden])) { grid-column: 1/-1; }
+}

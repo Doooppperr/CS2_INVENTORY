@@ -615,7 +615,12 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(missing["requested_baseline_date"], "2026-09-05")
         self.assertIsNone(missing["baseline"])
         self.assertIsNone(missing["diff"])
-        self.assertEqual(self.client.get(f"/api/monitors/{target_id}/compare?days=2").status_code, 400)
+        custom = self.client.get(f"/api/monitors/{target_id}/compare?days=2")
+        self.assertEqual(custom.status_code, 200)
+        self.assertEqual(custom.json["requested_baseline_date"], "2026-09-04")
+        self.assertIsNone(custom.json["baseline"])
+        for bad in (0, -1, 31, "abc"):
+            self.assertEqual(self.client.get(f"/api/monitors/{target_id}/compare?days={bad}").status_code, 400)
 
     def test_item_groups_are_sorted_by_newest_constituent_without_exposing_time(self):
         with self.app.app_context():
@@ -758,11 +763,10 @@ class PlatformTests(unittest.TestCase):
         self.assertIn("itemSearch", html)
         self.assertIn("protected-item", html)
         self.assertIn("只看交易保护", html)
-        self.assertIn('data-days="1"', html)
-        self.assertIn('data-days="3"', html)
-        self.assertIn('data-days="7"', html)
-        self.assertIn("没有可对比的完整库存", html)
-        self.assertIn("没有已确认的新增、减少或数量变化", html)
+        self.assertIn('id="comparisonPicker"', html)
+        self.assertIn("InventoryComparison.mount", html)
+        self.assertIn("compare?", html)
+        self.assertIn("库存数量没有变化", html)
         overview = (Path(__file__).parents[1] / "src/cs2_inventory/static/admin-overview.js").read_text(encoding="utf-8")
         self.assertIn("q.billing_remaining", overview)
         self.assertIn("q.warning_level", overview)

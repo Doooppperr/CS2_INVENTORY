@@ -14,7 +14,7 @@
     queued: '排队中', running: '扫描中', failed: '失败', success: '成功', skipped: '已跳过',
   };
 
-  function bind({api, esc, toast, refresh}) {
+  function bind({api, esc, toast, refresh, cardTime}) {
     const dialog = $('warehouseScan'), form = $('scanPlanForm'), save = $('scanSave');
     const mode = $('scanMode'), interval = $('scanInterval'), times = $('scanTimes');
     const duration = $('scanDuration'), status = $('scanPlanStatus');
@@ -25,7 +25,8 @@
     let planRequest, pendingList, resultRequest, currentRun, items = [], shown = 80;
 
     const post = (path, body, signal) => api(path, {method: 'POST', body: JSON.stringify(body), signal});
-    const fetchPlans = (ids, signal) => api(`${base}?target_ids=${ids.join(',')}`, {signal});
+    const fetchPlans = (ids, {signal, counts = false} = {}) =>
+      api(`${base}?target_ids=${ids.join(',')}${counts ? '&include_counts=1' : ''}`, {signal});
     const pausePreview = () => {
       clearTimeout(timer);
       preview?.abort();
@@ -152,7 +153,7 @@
       dialog.showModal();
       const request = planRequest = new AbortController();
       try {
-        const data = await fetchPlans(rows.map(x => x.id), request.signal);
+        const data = await fetchPlans(rows.map(x => x.id), {signal: request.signal});
         if (request.signal.aborted) return;
         const p = data.plans[0], single = rows.length === 1;
         if (!single) {
@@ -270,6 +271,31 @@
       clearResults('');
     });
 
+    function showInventory(node, item, run) {
+      if (run?.status !== 'success' || run.coverage !== 'complete' ||
+          !Number.isInteger(run.total_items) || !Number.isInteger(run.protected_items)) return;
+      const stamp = Date.parse(run.finished_at);
+      if (!Number.isFinite(stamp)) return;
+      const row = node.closest('.warehouse-row');
+      const newer = previous => !previous || stamp > Date.parse(previous);
+      const time = cardTime(run.finished_at);
+      // A partial regular scan may have updated just one section since the extra scan.
+      function update(metric, previous, count) {
+        if (!newer(previous)) return;
+        const cell = row.querySelector(`[data-metric="${metric}"]`);
+        cell.querySelector('strong').textContent = count.toLocaleString('zh-CN');
+        cell.querySelector('time')?.remove();
+        cell.insertAdjacentHTML('beforeend', time);
+      }
+      update('stock', item.last_complete_snapshot_at, run.total_items);
+      update('protected', item.inventory_sections?.protected?.updated_at, run.protected_items);
+      const other = row.querySelector('.warehouse-row-meta > .card-round + span');
+      if (other && newer(item.inventory_sections?.other?.updated_at)) {
+        const count = run.total_items - run.protected_items;
+        other.innerHTML = `其他可见 ${count.toLocaleString('zh-CN')} 件 ${time}`;
+      }
+    }
+
     function populate(plans, node, item) {
       const plan = plans.get(item.id);
       if (!plan) return;
@@ -287,13 +313,14 @@
         link.textContent = `${label} ${timeText(latest.finished_at || latest.started_at || latest.scheduled_at)}`;
         link.title = '查看加扫记录';
       }
+      showInventory(node, item, plan.latest_success);
     }
 
     async function hydrate(root, rows) {
       if (!rows.length) return;
       const nodes = [...root.querySelectorAll('.warehouse-schedule')];
       try {
-        const data = await fetchPlans(rows.map(x => x.id));
+        const data = await fetchPlans(rows.map(x => x.id), {counts: true});
         const plans = new Map(data.plans.map(p => [p.target_id, p]));
         nodes.forEach((node, index) => { if (node.isConnected) populate(plans, node, rows[index]); });
       } catch {
