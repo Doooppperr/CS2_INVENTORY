@@ -69,11 +69,11 @@ def _compatible(row, other):
     return snapshot_quality(row).get("source_policy") == snapshot_quality(other).get("source_policy")
 
 
-def _payload(current, baseline):
+def _payload(current, baseline, user):
     return {
         "current": snapshot_public(current) if current else None,
         "baseline": snapshot_public(baseline, include_items=False) if baseline else None,
-        "diff": snapshot_diff(current, baseline) if current and baseline else None,
+        "diff": snapshot_diff(current, baseline, user=user) if current and baseline else None,
     }
 
 
@@ -85,7 +85,7 @@ def compare_scans(target, user, args):
             raise ValueError("开始时间须早于结束时间")
         if not _compatible(end, start) or not (_complete(start) and _complete(end)):
             raise ValueError("请选择两次可对比的完整扫描")
-        return {"baseline_selection": "selected", **_payload(end, start)}
+        return {"baseline_selection": "selected", **_payload(end, start, user)}
 
     # Older links use Beijing calendar days, measured from the latest complete round.
     try:
@@ -109,7 +109,7 @@ def compare_scans(target, user, args):
             start = other
             break
     return {"days": days, "requested_baseline_date": wanted,
-            "baseline_selection": "beijing_calendar_day_latest", **_payload(end, start)}
+            "baseline_selection": "beijing_calendar_day_latest", **_payload(end, start, user)}
 
 
 def historical_snapshot(target, user, ref):
@@ -127,4 +127,4 @@ def historical_snapshot(target, user, ref):
     data["source"] = "extra" if ref.startswith("a:") else "regular"
     if isinstance(row, Snapshot) and not row.scheduled_slot and SubscriptionScan.query.filter_by(snapshot_id=row.id).first():
         data["scan_source"] = "initial"
-    return {"snapshot": data, "diff": snapshot_diff(row, previous)}
+    return {"snapshot": data, "diff": snapshot_diff(row, previous, user=user)}

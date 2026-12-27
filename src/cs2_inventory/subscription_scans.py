@@ -6,9 +6,10 @@ from datetime import date
 from .analysis.archive import _assets, _changes, _holdings, pack, unpack, utc_time
 from .api_inventory import API_POLICIES
 from .database import db
-from .inventory_views import _protected_changes
+from .inventory_views import _protected_changes, displayable
 from .models import ScanJob, Snapshot, Subscription, SubscriptionScan, beijing_iso
 from .observation import snapshot_quality
+from .subscription_history import observed_identities
 
 
 def _protected(quality):
@@ -42,6 +43,11 @@ def _bind_result(session, snapshot, quality):
     link.snapshot_id = snapshot.id
     # 首扫从零建立个人基线，绝不把全量持仓当成新增。归档不包含原始资产标识。
     report = {"at": utc_time(snapshot.scanned_at).isoformat(), "protected": _protected(quality)}
+    if quality.get("source_policy") in API_POLICIES:
+        contexts = quality.get("api_contexts", {})
+        visible = {section for section in ("protected", "other") if displayable(contexts.get(section, {}))}
+        if identities := observed_identities(snapshot, visible):
+            report["identities"] = identities
     assets = _complete_assets(snapshot, quality)
     if assets is not None:
         report["holdings"] = _holdings(assets)
@@ -54,14 +60,14 @@ def _next_round(session, link, snapshot, quality):
     start = utc_time(report["at"])
     end = utc_time(snapshot.scanned_at)
     if end <= start:
-        return
+        return report
     slot = snapshot.scheduled_slot
     signal = (report["protected"] and _protected(quality)
               and report.get("signal_slot", slot) == slot)
     change = ("holdings" in report and quality.get("comparable")
               and report.get("event_slot", slot) == slot)
     if not (signal or change):
-        return
+        return report
     first = session.get(Snapshot, link.snapshot_id)
     first_quality = snapshot_quality(first)
     same = first_quality.get("source_policy") == quality.get("source_policy")
@@ -84,6 +90,25 @@ def _next_round(session, link, snapshot, quality):
             report["event"] = [end.isoformat(),
                                _changes(before, after) if same and before is not None and gap.days <= 1 else None]
     link.report = pack(report)
+    return report
+
+
+def restore_subscription_rounds(session, link, rounds):
+    """迁移只回放本订阅。黄锁分区和完整库存第一次可用的定时轮可能不同。"""
+    for pair in rounds:
+        if pair is None:
+            # 未出现的键等待下一轮，显式空值表示历史轮已发生但不能还原，沿用公共摘要。
+            report = unpack(link.report)
+            if report["protected"]:
+                report.setdefault("signal_slot", None)
+            if "holdings" in report:
+                report.setdefault("event_slot", None)
+            link.report = pack(report)
+            return
+        report = _next_round(session, link, *pair)
+        if ((not report["protected"] or "signal_slot" in report)
+                and ("holdings" not in report or "event_slot" in report)):
+            return
 
 
 def record_subscription_scan(session, snapshot, quality):

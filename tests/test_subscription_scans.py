@@ -1,9 +1,12 @@
 """同一仓库、不同订阅的首扫与固定轮端到端回归。所有上游请求只用本地夹具。"""
+import gzip
 import importlib
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
+from cs2_inventory.analysis.archive import unpack
 from cs2_inventory.database import db
 from cs2_inventory.models import (
     DailyObservation,
@@ -63,13 +66,17 @@ class SubscriptionScanTests(unittest.TestCase):
         db.session.commit()
         return job
 
-    def scan(self, job, hour, keys, *, progress=False):
+    def scan(self, job, hour, keys, *, progress=False, only=None):
         stamp = NOW + timedelta(hours=hour)
         job.started_at, job.status = stamp - timedelta(seconds=2), "running"
         db.session.commit()
         steps = []
-        result, _ = self.query(first=sum((protected(key) for key in keys), []),
-                               second=ordinary(()), round_id=job.id, on_progress=steps.append)
+        first, second = sum((protected(key) for key in keys), []), ordinary(())
+        if only == "protected":
+            second = fixtures.engine.SteamQueryError("HTTP 451")
+        elif only == "other":
+            first, second = fixtures.engine.SteamQueryError("HTTP 451"), ordinary(keys)
+        result, _ = self.query(first=first, second=second, round_id=job.id, on_progress=steps.append)
 
         def run(*args, **kwargs):
             if progress:
@@ -83,15 +90,23 @@ class SubscriptionScanTests(unittest.TestCase):
         self.assertEqual(job.status, "completed", job.error)
         return Snapshot.query.order_by(Snapshot.id.desc()).first()
 
-    def scheduled(self, hour, keys, slot="R3"):
-        batch = ScanBatch(kind="daily", slot_key=f"2026-12-26-{slot}")
+    def scheduled(self, hour, keys, slot="R3", *, only=None):
+        day = beijing_iso(NOW + timedelta(hours=hour))[:10]
+        batch = ScanBatch(kind="daily", slot_key=f"{day}-{slot}")
         db.session.add(batch)
         db.session.flush()
         job = ScanJob(target_id=self.target.id, steamid=self.target.steamid,
-                      kind="daily_light", batch_id=batch.id)
+                      kind="daily" if slot == "R2" else "daily_light", batch_id=batch.id)
         db.session.add(job)
         db.session.flush()
-        return self.scan(job, hour, keys)
+        return self.scan(job, hour, keys, only=only)
+
+    def restore_links(self):
+        migration = importlib.import_module("migrations.versions.20261227_14_subscription_scans")
+        SubscriptionScan.query.delete()
+        db.session.commit()
+        migration._backfill(db.session.connection())
+        db.session.expire_all()
 
     def test_post_poll_sources_and_revision_are_personal(self):
         csrf = self.a.get("/api/bootstrap").json["csrf_token"]
@@ -372,6 +387,124 @@ class SubscriptionScanTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in self.a.get(self.url).json["history"]], [current.id, first.id])
         self.assertEqual([r["id"] for r in self.b.get(self.url).json["history"]], [current.id])
         self.assertEqual(self.a.get(FEED).json["summary"]["added_units"], 1)
+
+    def test_migration_does_not_reuse_initial_baseline_after_daily_compaction(self):
+        first = self.scan(self.subscribe(self.user, -48), -48, ["1"])
+        removed = self.scheduled(-39, ["1", "2"], "R2").id
+        close = self.scheduled(-25, ["1", "2", "3"], "R5")
+        SubscriptionScan.query.delete()
+        db.session.commit()
+        with patch("cs2_inventory.services.utcnow", return_value=NOW + timedelta(days=2)):
+            prune_expired()
+        self.assertIsNone(db.session.get(Snapshot, removed))
+        self.assertEqual(ScanJob.query.filter_by(status="completed").count(), 3)
+        self.restore_links()
+        self.assertEqual(self.a.get(self.url + f"/snapshots/{first.id}").status_code, 200)
+        self.assertEqual(self.a.get(FEED).json["summary"]["added_units"], 1)
+        self.scheduled(-15, ["1", "2", "3", "4"], "R2")
+        data = self.a.get(FEED).json
+        self.assertEqual(data["targets"][0]["baseline_at"], beijing_iso(close.scanned_at))
+        self.assertEqual(data["summary"]["added_units"], 1)
+        self.assertEqual(self.a.get("/api/analysis/matrix").json["today_total"], 1)
+        report = unpack(SubscriptionScan.query.one().report)
+        self.assertNotIn("signal", report)
+        self.assertNotIn("event", report)
+
+    def test_migration_checks_each_subscribers_own_adjacent_round(self):
+        first = self.scan(self.subscribe(self.user, -24), -24, ["1"])
+        morning = self.scheduled(-15, ["1", "2"], "R2")
+        morning_time = beijing_iso(morning.scanned_at)
+        second = self.scan(self.subscribe(self.second, -13), -13, ["1", "2", "3"])
+        self.scheduled(-8, ["1", "2", "3", "4"])
+        db.session.delete(morning)
+        self.restore_links()
+        for client, own, hidden, baseline, added in (
+            (self.a, first, second, morning_time, 2),
+            (self.b, second, first, beijing_iso(second.scanned_at), 1),
+        ):
+            self.assertEqual(client.get(self.url + f"/snapshots/{own.id}").status_code, 200)
+            self.assertEqual(client.get(self.url + f"/snapshots/{hidden.id}").status_code, 404)
+            data = client.get(FEED).json
+            self.assertEqual(data["targets"][0]["baseline_at"], baseline)
+            self.assertEqual(data["summary"]["added_units"], added)
+            self.assertEqual(client.get("/api/analysis/matrix").json["today_total"], added)
+
+    def test_migration_does_not_replay_a_new_subscribers_round_into_an_existing_link(self):
+        self.scan(self.subscribe(self.user, -24), -24, ["1"])
+        existing = SubscriptionScan.query.one()
+        original = existing.report
+        second = self.subscribe(self.second, -13)
+        self.scan(second, -13, ["1", "2"])
+        self.scheduled(-8, ["1", "2", "3"])
+        existing.report = original
+        SubscriptionScan.query.filter_by(job_id=second.id).delete()
+        db.session.commit()
+        migration = importlib.import_module("migrations.versions.20261227_14_subscription_scans")
+        migration._backfill(db.session.connection())
+        db.session.expire_all()
+        self.assertEqual(existing.report, original)
+        self.assertEqual(self.b.get(FEED).json["summary"]["added_units"], 1)
+
+    def test_migration_restores_distinct_first_protected_and_first_complete_rounds(self):
+        self.scan(self.subscribe(self.user, -12), -12, ["1"])
+        partial = self.scheduled(-8, ["1", "2"], only="protected")
+        full = self.scheduled(-1, ["1", "2", "3"], "R5")
+        self.restore_links()
+        report = unpack(SubscriptionScan.query.one().report)
+        self.assertEqual(report["signal_slot"], partial.scheduled_slot)
+        self.assertEqual(report["event_slot"], full.scheduled_slot)
+        self.assertEqual(self.a.get(FEED + "?slot=14").json["summary"]["added_units"], 1)
+        self.assertEqual(self.a.get("/api/analysis/matrix").json["today_total"], 2)
+
+    def test_migration_skips_a_verified_other_only_round(self):
+        self.scan(self.subscribe(self.user, -12), -12, ["1"])
+        self.scheduled(-8, ["1", "2"], only="other")
+        full = self.scheduled(-1, ["1", "2", "3"], "R5")
+        self.restore_links()
+        report = unpack(SubscriptionScan.query.one().report)
+        self.assertEqual(report["signal_slot"], full.scheduled_slot)
+        self.assertEqual(report["event_slot"], full.scheduled_slot)
+        self.assertEqual(self.a.get(FEED).json["summary"]["added_units"], 2)
+        self.assertEqual(self.a.get("/api/analysis/matrix").json["today_total"], 2)
+
+    def test_migration_keeps_first_comparison_pending_when_no_successor_has_run(self):
+        first = self.scan(self.subscribe(self.user, -12), -12, ["1"])
+        self.restore_links()
+        self.scheduled(-8, ["1", "2"])
+        data = self.a.get(FEED).json
+        self.assertEqual(data["targets"][0]["baseline_at"], beijing_iso(first.scanned_at))
+        self.assertEqual(data["summary"]["added_units"], 1)
+        self.assertEqual(self.a.get("/api/analysis/matrix").json["today_total"], 1)
+
+    def test_migration_does_not_skip_a_round_with_missing_quality_or_item_rows(self):
+        self.scan(self.subscribe(self.user, -24), -24, ["1"])
+        morning = self.scheduled(-15, ["1", "2"], "R2")
+        self.scheduled(-8, ["1", "2", "3"])
+        original = morning.payload_gzip
+        quality = json.loads(gzip.decompress(original))["quality"]
+        for missing in ("quality", "items"):
+            with self.subTest(missing=missing):
+                if missing == "quality":
+                    remaining = {"final": True, "scan_round": quality["scan_round"]}
+                    morning.payload_gzip = gzip.compress(json.dumps({"quality": remaining}).encode())
+                else:
+                    morning.payload_gzip = original
+                    db.session.delete(morning.items[-1])
+                self.restore_links()
+                report = unpack(SubscriptionScan.query.one().report)
+                self.assertNotIn("signal", report)
+                self.assertNotIn("event", report)
+                self.assertEqual(self.a.get(FEED).json["summary"]["added_units"], 1)
+                self.assertEqual(self.a.get("/api/analysis/matrix").json["today_total"], 1)
+
+    def test_migration_keeps_owned_first_snapshot_when_its_item_rows_are_incomplete(self):
+        first = self.scan(self.subscribe(self.user, -12), -12, ["1"])
+        self.scheduled(-8, ["1", "2"])
+        db.session.delete(first.items[0])
+        self.restore_links()
+        self.assertEqual(SubscriptionScan.query.one().snapshot_id, first.id)
+        self.assertEqual(self.a.get(self.url + f"/snapshots/{first.id}").status_code, 200)
+        self.assertIsNone(self.a.get(FEED).json["summary"]["added_units"])
 
     def test_foreign_key_cleanup_never_authorizes_reused_snapshot_id(self):
         job = self.subscribe(self.user, -12)

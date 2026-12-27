@@ -10,7 +10,8 @@ from .api_inventory import API_POLICIES, SECTIONS
 from .auth import can_inventory_diagnostics
 from .entitlements import snapshot_query_for_user
 from .models import ScanJob, Snapshot, beijing_iso
-from .observation import new_protected_units, row_evidence, snapshot_quality
+from .observation import row_evidence, snapshot_quality
+from .subscription_history import InitialAssets, initial_assets, protected_units
 
 
 @dataclass
@@ -21,8 +22,10 @@ class InventorySources:
     baselines: dict
     quality: dict
     last_quality: dict
+    initial: InitialAssets | None = None
 
-def inventory_sources(rows):
+
+def inventory_sources(rows, user=None):
     """按时间降序选分区。找到完整轮次后只解压北京前一日和七日前的候选快照。"""
     rows = list(rows)
     qualities, sections, baselines = {}, {}, {}
@@ -62,10 +65,11 @@ def inventory_sources(rows):
                 baselines[period] = row
             if not dates:
                 break
-    return InventorySources(sections, full, baselines, qualities, newest or {"source_policy": "legacy"})
+    first = initial_assets(user, [current.target_id]).get(current.target_id) if user and baselines else None
+    return InventorySources(sections, full, baselines, qualities, newest or {"source_policy": "legacy"}, first)
 
 
-def _protected_changes(current, baseline):
+def _protected_changes(current, baseline, initial=None):
     """逐资产的正增量；列表数字与单目标明细同用这一份口径。"""
     before = {item.asset_key: item.amount for item in baseline.items}
     for item in current.items:
@@ -74,8 +78,8 @@ def _protected_changes(current, baseline):
         evidence = row_evidence(item)
         if "protected" not in evidence.get("api_contexts", []):
             continue
-        delta = new_protected_units(item.asset_key, item.amount, item.first_seen_at,
-                                    before.get(item.asset_key), baseline.scanned_at)
+        delta = protected_units(item.asset_key, item.amount, item.first_seen_at,
+                                before.get(item.asset_key), baseline.scanned_at, initial)
         if delta:
             yield item.name, evidence.get("market_name") or item.name, delta
 
@@ -83,7 +87,8 @@ def _protected_changes(current, baseline):
 def protected_additions(sources):
     result = {"7": None, "1": None}
     for period, baseline in sources.baselines.items():
-        result[period] = sum(count for _, _, count in _protected_changes(sources.sections["protected"], baseline))
+        result[period] = sum(count for _, _, count in _protected_changes(
+            sources.sections["protected"], baseline, sources.initial))
     return result
 
 
@@ -94,7 +99,7 @@ def target_additions(target_id, user, days):
         sources = plans[target_id]
     else:
         rows = snapshot_query_for_user(user, target_id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
-        sources = inventory_sources(rows)
+        sources = inventory_sources(rows, user)
     current = sources.sections.get("protected")
     baseline = sources.baselines.get(str(days))
     report = {"target_id": target_id, "days": days, "state": "no_observation", "items": [], "total": None,
@@ -105,7 +110,7 @@ def target_additions(target_id, user, days):
         report["state"] = "no_baseline"
         return report
     groups = {}
-    for name, market, count in _protected_changes(current, baseline):
+    for name, market, count in _protected_changes(current, baseline, sources.initial):
         item = groups.setdefault(market, {"name": name, "market_name": market, "count": 0})
         item["count"] += count
     items = sorted(groups.values(), key=lambda item: (-item["count"], item["name"], item["market_name"]))
@@ -150,7 +155,7 @@ def inventory_view(target_id, user, *, rows=None, include_items=True, sources=No
     if sources is None:
         if rows is None:
             rows = snapshot_query_for_user(user, target_id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
-        sources = inventory_sources(rows)
+        sources = inventory_sources(rows, user)
     full = sources.full
     selected = sources.sections
     sections = {}

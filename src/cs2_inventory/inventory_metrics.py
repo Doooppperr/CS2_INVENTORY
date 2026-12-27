@@ -8,7 +8,8 @@ from sqlalchemy.orm import aliased
 
 from .database import db
 from .models import SnapshotItem
-from .observation import new_protected_units, row_evidence, snapshot_metadata
+from .observation import row_evidence, snapshot_metadata
+from .subscription_history import protected_units
 
 
 def _in_context(section):
@@ -115,7 +116,7 @@ def _growth(plans):
         for period, baseline in plan.baselines.items():
             previous = before[baseline.id]
             growth[period] = sum(
-                new_protected_units(asset, amount, seen, previous.get(asset), baseline.scanned_at)
+                protected_units(asset, amount, seen, previous.get(asset), baseline.scanned_at, plan.initial)
                 for asset, amount, seen in protected[plan.sections["protected"].id]
             )
         result[key] = growth

@@ -21,6 +21,7 @@ from .localization import localization_map
 from .models import ScanJob, Snapshot, TargetAssetHistory, beijing_iso
 from .observation import private_errors, scan_status_details
 from .scheduling import as_utc
+from .subscription_history import initial_assets
 
 
 def _extra_candidates(histories):
@@ -106,6 +107,10 @@ def card_sources(ids, user):
     latest = {key: rows[0] if rows else None for key, rows in histories.items()}
     if can_inventory_diagnostics(user):
         _merge_extras(histories, plans, latest)
+    else:
+        compared = [key for key, plan in plans.items() if plan.baselines]
+        for key, assets in initial_assets(user, compared).items():
+            plans[key].initial = assets
     return plans, latest
 
 

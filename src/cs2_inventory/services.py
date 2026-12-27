@@ -51,6 +51,7 @@ from .observation import (
     snapshot_quality,
 )
 from .scheduling import SCHEDULED_ROUNDS
+from .subscription_history import initial_assets
 from .unified import evidence_json, public_payload
 
 STEAMID_RE = re.compile(r"^7656119\d{10}$")
@@ -426,7 +427,7 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
     return snapshot
 
 
-def snapshot_diff(current: Snapshot, previous: Snapshot | None) -> dict:
+def snapshot_diff(current: Snapshot, previous: Snapshot | None, *, user=None) -> dict:
     policies = {snapshot_quality(row).get("source_policy", "legacy") for row in (current, previous) if row}
     if policies & {"api_only_v1", "api_preferred_v2"} and (len(policies) > 1 or not snapshot_quality(current).get("comparable")
                                       or (previous and not snapshot_quality(previous).get("comparable"))):
@@ -465,6 +466,7 @@ def snapshot_diff(current: Snapshot, previous: Snapshot | None) -> dict:
                     and snapshot_quality(previous).get("comparable", False))
     history = {row.asset_key: row.first_seen_at for row in TargetAssetHistory.query.filter_by(target_id=current.target_id)}
     if previous:
+        first = initial_assets(user, [current.target_id]).get(current.target_id)
         for key, row in current_rows.items():
             if key in previous_rows:
                 continue
@@ -474,7 +476,8 @@ def snapshot_diff(current: Snapshot, previous: Snapshot | None) -> dict:
                 uncertain[key] = row
                 continue
             seen = history.get(key, row.first_seen_at or current.scanned_at)
-            if _datetime_sort_key(seen) <= _datetime_sort_key(previous.scanned_at):
+            if (_datetime_sort_key(seen) <= _datetime_sort_key(previous.scanned_at)
+                    or (first and first.seen_by(key, previous.scanned_at))):
                 returns[name] += row.amount
             else:
                 new_counts[name] += row.amount

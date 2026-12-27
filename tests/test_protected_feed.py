@@ -310,6 +310,26 @@ class ProtectedFeedTests(unittest.TestCase):
         self.assertEqual(data["summary"]["added_units"], 1)
         self.assertEqual(self.get("?date=2026-11-18")["date"], "2026-11-18")
 
+    def test_latest_uses_newer_snapshot_when_only_an_older_round_has_a_summary(self):
+        self.snapshot(-46, protected("101"))
+        self.job(-32, "R3", protected("102"))
+        self.snapshot(-25, protected("103") + protected("104"))
+        for query in ("", "?date=recent", "?date=2026-11-18"):
+            with self.subTest(query=query):
+                data = self.get(query)
+                self.assertEqual(data["summary"]["added_units"], 2)
+                self.assertEqual(data["updated_at"], "2026-11-18T21:00:00+08:00")
+        self.assertEqual(self.get("?date=2026-11-18&slot=14")["summary"]["added_units"], 1)
+
+        # 指定日期不能取次日的结果。宽限期从冻结时间截断到可见的最近一轮。
+        self.job(-15, "R2", protected("105"))
+        self.assertEqual(self.get("?date=2026-11-18")["summary"]["added_units"], 2)
+        self.user.activation_expires_at = NOW - timedelta(hours=28)
+        db.session.commit()
+        with patch("cs2_inventory.protected_feed.entitlement_state", return_value="grace"):
+            for query in ("", "?date=recent", "?date=2026-11-18"):
+                self.assertEqual(self.get(query)["summary"]["added_units"], 1)
+
     def test_recent_day_uses_visible_retained_results_and_grace_cutoff(self):
         self.job(-26, "R5", protected("100"))
         self.job(-3, "R2", protected("101"))

@@ -28,8 +28,14 @@ from .models import (
     beijing_iso,
     utcnow,
 )
-from .observation import new_protected_units, snapshot_quality
+from .observation import snapshot_quality
 from .scheduling import SCHEDULED_ROUNDS
+from .subscription_history import (
+    apply_returns,
+    initial_assets,
+    matching_returns,
+    protected_units,
+)
 from .subscription_scans import personal_reports
 
 
@@ -62,7 +68,7 @@ def _pair(rows):
     return current, previous
 
 
-def _reports(pairs):
+def _reports(pairs, *, viewer=None, archive=False):
     """两侧按 asset_key 对齐；卖出不抵消新增，改名、重新出现和保护状态切换不算新增。"""
     reports = {
         cur.target_id: {
@@ -100,11 +106,13 @@ def _reports(pairs):
         )
         .filter(item.snapshot_id.in_(previous_ids), item.is_trade_protected.is_(True))
     )
+    initial = initial_assets(viewer, [tid for tid, _ in owner.values()])
+    arrivals = defaultdict(list)
     items = defaultdict(dict)
     for row in rows:
         target_id, baseline_at = owner[row.snapshot_id]
-        count = new_protected_units(
-            row.asset_key, row.amount, row.first_seen_at, row.old_amount, baseline_at
+        count = protected_units(
+            row.asset_key, row.amount, row.first_seen_at, row.old_amount, baseline_at, initial.get(target_id)
         )
         if count <= 0:
             continue
@@ -112,12 +120,19 @@ def _reports(pairs):
         if "protected" not in evidence.get("api_contexts", []):
             continue
         key = evidence.get("market_name") or row.name
+        if archive and row.old_amount is None:
+            arrivals[row.snapshot_id].append((row.asset_key, key, count))
         entry = items[target_id].setdefault(
             key, {"key": key, "name": row.name, "count": 0}
         )
         entry["count"] += count
     for target_id, groups in items.items():
         reports[target_id]["items"] = list(groups.values())
+    # 作业仅归档一个目标。精简原始快照后仍能按个人首扫核对，八日后随摘要清理。
+    for snapshot_id, candidates in arrivals.items():
+        tid, baseline_at = owner[snapshot_id]
+        if matches := matching_returns(tid, baseline_at, candidates):
+            reports[tid]["_returns"] = matches
     return reports
 
 
@@ -136,7 +151,7 @@ def scan_signal(snapshot, quality):
     current, previous = _pair(history)
     if current is None or current.id != snapshot.id:
         return None
-    signal = _reports([(current, previous)])[current.target_id]
+    signal = _reports([(current, previous)], archive=bool(snapshot.scheduled_slot))[current.target_id]
     if snapshot.scheduled_slot:
         signal["scheduled_baseline"] = True
     return signal
@@ -229,7 +244,7 @@ def _legacy_reports(user, target_ids, start, end):
                 del remaining[tid]
                 if tid in current:
                     pairs.append((current.pop(tid)[0], None))
-    return _reports(pairs)
+    return _reports(pairs, viewer=user)
 
 
 def _visible_scope(user, args):
@@ -313,6 +328,7 @@ def scan_revision(user, args):
 def _personal_baselines(records, user, labels, slot_key, start, end):
     """个人首扫无新增。首个后续固定轮才用首扫作对照，其余复用公共摘要。"""
     for tid, report in personal_reports(user.id, labels).items():
+        apply_returns(records.get(tid), report)
         if not report["protected"]:
             continue
         first_at = datetime.fromisoformat(report["at"])
@@ -393,7 +409,7 @@ def protected_feed(user, args):
     if not slot_key:
         missing = labels.keys() - records.keys()
         # 摘要与未归档快照可能共存。只为比已有摘要更新的目标打开库存包。
-        if choose_recent_day and records:
+        if records:
             newest = (
                 db.session.query(Snapshot.target_id, func.max(Snapshot.scanned_at))
                 .filter(Snapshot.scanned_at >= start, Snapshot.scanned_at < end)
