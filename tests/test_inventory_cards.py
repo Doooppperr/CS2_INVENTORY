@@ -145,6 +145,35 @@ class InventoryCardTests(unittest.TestCase):
         finally:
             event.remove(db.engine, "before_cursor_execute", capture)
 
+    def test_attention_query_count_is_independent_of_matching_warehouse_count(self):
+        second = SteamTarget(steamid="76561198000000002")
+        db.session.add(Subscription(user=self.user, target=second))
+        batch = ScanBatch(kind="daily", slot_key="2026-12-22-R3")
+        db.session.add(batch)
+        db.session.flush()
+        for target in (self.target, second):
+            db.session.add(ScanJob(target_id=target.id, steamid=target.steamid, kind="daily_light",
+                                   status="failed", batch_id=batch.id, finished_at=START))
+        db.session.commit()
+        client, steamid = self.client(self.user), self.target.steamid
+        statements = []
+
+        def capture(_conn, _cursor, statement, *_args):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement)
+
+        event.listen(db.engine, "before_cursor_execute", capture)
+        try:
+            counts = []
+            for term, expected in ((steamid, 1), ("", 2)):
+                statements.clear()
+                response = client.get("/api/monitors", query_string={"warehouse_filter": "attention", "q": term})
+                self.assertEqual(response.json["total"], expected)
+                counts.append(len(statements))
+            self.assertEqual(counts[0], counts[1])
+        finally:
+            event.remove(db.engine, "before_cursor_execute", capture)
+
     def test_grace_view_stops_at_the_last_visible_scheduled_round(self):
         self.user.account_kind = "customer"
         self.user.plan = "monthly"

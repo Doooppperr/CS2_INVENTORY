@@ -299,9 +299,29 @@ def _run_inventory_job(job_id: int) -> None:
     job = db.session.get(ScanJob, job_id)
     if not job:
         return
+    kind, batch_id = job.kind, job.batch_id
+    if kind == "initial" and job.status == "cancelled":
+        return
+    first = (dict(id=job_id, kind=kind, steamid=job.steamid, target_id=job.target_id,
+                  requested_by=job.requested_by, created_at=job.created_at) if kind == "initial" else None)
+
+    def same_initial(*, lock=True):
+        # 最后一个订阅被删后，SQLite 可复用目标和任务编号。请求在途期间发生的
+        # 删除重建不得让旧响应写到新任务。仅在即将落库时持有写锁，不跨网络请求。
+        if not first:
+            return True
+        source = ScanJob.query.filter_by(**first)
+        if not lock:
+            return source.with_entities(ScanJob.id).first() is not None
+        if source.update({ScanJob.status: ScanJob.status}, synchronize_session=False):
+            return True
+        db.session.rollback()
+        return False
+
     if not scan_job_eligible(job):
-        _finish_job(job_id, status="cancelled", error="监控账号权益已到期")
-        finish_batch(job.batch_id)
+        if same_initial():
+            _finish_job(job_id, status="cancelled", error="监控账号权益已到期")
+            finish_batch(batch_id)
         return
     charged = 0
     query_alias = json.loads(job.result_json or "{}").get("query_alias", "")
@@ -312,12 +332,14 @@ def _run_inventory_job(job_id: int) -> None:
         nonlocal charged
         total = estimate_inventory_credits(result)
         if total > charged:
-            db.session.add(QuotaUsage(endpoint="inventory", credits=total - charged, source=job.kind))
+            db.session.add(QuotaUsage(endpoint="inventory", credits=total - charged, source=kind))
             db.session.commit()  # 请求已发生；存储或后续分区失败不撤销已发生账目。
             charged = total
 
     def progress(result):
         charge(result)
+        if not same_initial():
+            raise LookupError("首扫订阅已删除")
         unified = unify_inventory(result)
         if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
@@ -333,16 +355,23 @@ def _run_inventory_job(job_id: int) -> None:
         result = run_api_inventory_query(job.steamid, key=current_app.config["STEAMWEBAPI_KEY"],
             language=current_app.config["ITEM_LANGUAGE"], timeout=120, round_id=job.id, on_progress=progress)
         charge(result)
+        if not same_initial(lock=False):
+            return
         unified = unify_inventory(result)
         if _publishes_to_target(job):
             target = db.session.get(SteamTarget, job.target_id)
             if not target:
                 raise RuntimeError("监控目标已删除")
+            refresh = not target.persona_name or profile_refresh_due(
+                target.profile_updated_at, days=current_app.config["PROFILE_REFRESH_DAYS"])
+            name = fetch_persona_name(target.steamid) if refresh and scan_job_eligible(job) else None
+            if not same_initial():
+                return
             if not scan_job_eligible(job):
                 _finish_job(job_id, status="cancelled", error="监控账号权益已到期")
                 return
-            if not target.persona_name or profile_refresh_due(target.profile_updated_at, days=current_app.config["PROFILE_REFRESH_DAYS"]):
-                target.persona_name = fetch_persona_name(target.steamid) or target.persona_name
+            if refresh:
+                target.persona_name = name or target.persona_name
                 target.profile_updated_at = utcnow()
             snapshot = store_snapshot(target, unified)
             record_daily_job(job, target, snapshot)
@@ -358,10 +387,10 @@ def _run_inventory_job(job_id: int) -> None:
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
-        _finish_job(job_id, status="failed", error=str(exc))
+        if same_initial():
+            _finish_job(job_id, status="failed", error=str(exc))
     finally:
-        fresh = db.session.get(ScanJob, job_id)
-        finish_batch(fresh.batch_id if fresh else None)
+        finish_batch(batch_id)
 
 
 def process_extra_scan(run_id: int) -> None:
@@ -438,12 +467,15 @@ def _finish_job(job_id: int, *, status: str, error: str | None = None) -> None:
     job.finished_at = utcnow()
     if _publishes_to_target(job):
         target = db.session.get(SteamTarget, job.target_id)
-        if target:
-            target.scan_status = "failed" if status == "failed" else target.scan_status
-            if status == "failed":
-                target.last_error = job.error
+        if target and status == "cancelled" and job.kind == "initial":
+            # 退订后仍有其他人监控同仓，取消首扫不能把共享仓库永久留在扫描中。
+            from .services import restore_target_after_unsubscribe
+            restore_target_after_unsubscribe(target)
+        elif target:
             target.last_scan_at = utcnow()
             if status == "failed":
+                target.scan_status = "failed"
+                target.last_error = job.error
                 record_daily_job(job, target)
     db.session.commit()
 

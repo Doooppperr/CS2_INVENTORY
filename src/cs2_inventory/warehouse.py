@@ -13,10 +13,11 @@ from .auth import (
 from .database import db
 from .entitlements import entitlement_state, lock_user, state_allows_monitor_write
 from .extra_scans import AdminScanRun
-from .inventory_access import visible_snapshots
+from .inventory_access import visible_scan_issues, visible_snapshots
 from .inventory_views import target_additions
 from .models import Snapshot, SteamTarget, Subscription
 from .services import ensure_mutation_allowed
+from .warehouse_totals import protected_summary
 
 
 class WarehouseMark(db.Model):
@@ -69,10 +70,21 @@ def filter_warehouse(query, user, args, *, personal=False):
     if tag:
         query = query.filter(_marked(user.id, "tag", tag))
     mode = args.get("warehouse_filter", "")
-    if mode in {"pinned", "favorite"}:
+    # 旧版列表、排序和轻量客户端仍然只读取当前页。
+    summary, locked = None, ()
+    if args.get("include_protected_summary") == "1" or mode == "protected":
+        summary, locked = protected_summary(query, user)
+    if mode == "protected":
+        query = query.filter(SteamTarget.id.in_(locked))
+    elif mode in {"pinned", "favorite"}:
         query = query.filter(_marked(user.id, mode))
     elif mode == "attention" and entitlement_state(user) != "grace":
-        query = query.filter(SteamTarget.scan_status.in_(("private", "partial", "failed")))
+        if can_inventory_diagnostics(user):
+            query = query.filter(SteamTarget.scan_status.in_(("private", "partial", "failed")))
+        else:
+            scope = query.order_by(None).with_entities(SteamTarget.id).statement
+            issues = visible_scan_issues(user, scope)
+            query = query.filter(SteamTarget.id.in_(db.select(issues.c.target_id)))
     elif mode == "not_mine" and not personal:
         query = query.filter(SteamTarget.id.not_in(_mine(user.id)))
     elif mode:
@@ -80,12 +92,12 @@ def filter_warehouse(query, user, args, *, personal=False):
     if personal:
         order = args.get("order", "newest")
         if order == "recent_scan" and entitlement_state(user) != "grace":
-            return order_recent_scan(query, user, SteamTarget.last_success_at, personal=True)
+            return order_recent_scan(query, user, SteamTarget.last_success_at, personal=True), summary
         if order != "newest":
             abort(400, description="排序方式无效")
     if args.get("order", "newest") == "newest":
         query = query.order_by(_marked(user.id, "pinned").desc())
-    return query
+    return query, summary
 
 
 def personal_warehouse_query(user, args):
@@ -97,9 +109,8 @@ def personal_warehouse_query(user, args):
             SteamTarget.persona_name.icontains(search, autoescape=True),
             Subscription.remark.icontains(search, autoescape=True),
         ))
-    return filter_warehouse(query, user, args, personal=True).order_by(
-        SteamTarget.created_at.desc(), SteamTarget.id.desc()
-    )
+    query, summary = filter_warehouse(query, user, args, personal=True)
+    return query.order_by(Subscription.created_at.desc(), Subscription.id.desc()), summary
 
 
 def with_marks(cards, user):

@@ -88,7 +88,7 @@ class ActivationCode(db.Model):
 class Snapshot(db.Model):
     __tablename__ = "snapshots"
     __table_args__ = (db.Index("uq_snapshot_slot", "target_id", "scheduled_slot", unique=True),)
-    # NULL is private. Only settled observations from the Beijing schedule get a slot.
+    # 仅定时任务最终结果有槽号。首扫通过 SubscriptionScan 单独授权。
     scheduled_slot = db.Column(db.String(32))
     id = db.Column(db.Integer, primary_key=True)
     target_id = db.Column(db.Integer, db.ForeignKey("steam_targets.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -179,6 +179,16 @@ class ScanJob(db.Model):
     started_at = db.Column(db.DateTime(timezone=True))
     finished_at = db.Column(db.DateTime(timezone=True))
     expires_at = db.Column(db.DateTime(timezone=True))
+
+
+class SubscriptionScan(db.Model):
+    """每次新订阅自己的首扫。退订即撤销授权，快照清理后保留归档统计。"""
+
+    __tablename__ = "subscription_scans"
+    subscription_id = db.Column(db.Integer, db.ForeignKey("subscriptions.id", ondelete="CASCADE"), primary_key=True)
+    job_id = db.Column(db.Integer, db.ForeignKey("scan_jobs.id", ondelete="CASCADE"), nullable=False, unique=True)
+    snapshot_id = db.Column(db.Integer, db.ForeignKey("snapshots.id", ondelete="SET NULL"), unique=True)
+    report = db.Column(db.LargeBinary)
 
 
 class QuotaUsage(db.Model):

@@ -10,6 +10,7 @@ from sqlalchemy.orm import load_only
 
 from .dashboard_access import dashboard_scope
 from .entitlements import entitlement_state
+from .inventory_access import initial_observations
 from .models import (
     BEIJING_TIMEZONE,
     DailyObservation,
@@ -62,6 +63,13 @@ def overview_data(user, args):
     latest = {}
     updated_at = None
     changed_accounts = set()
+    regular = {(row.target_id, row.day) for row in observations}
+    cutoff = user.activation_expires_at if state == "grace" else None
+    for key, stamp in initial_observations(user, targets, start, end, cutoff).items():
+        if key not in regular:
+            points[key[1]]["observed_accounts"] += 1
+            timestamp = beijing_iso(stamp)
+            updated_at = max(updated_at or timestamp, timestamp)
     for row in observations:
         latest[row.target_id] = row
         timestamp = beijing_iso(row.scanned_at)

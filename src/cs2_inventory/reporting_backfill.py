@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 
+from .api_inventory import API_POLICIES
 from .app import create_app
 from .dashboard import save_daily
 from .database import db
@@ -56,6 +57,9 @@ def backfill():
         history = {h.asset_key: h for h in TargetAssetHistory.query.filter_by(target_id=target.id)}
         snapshots = Snapshot.query.filter_by(target_id=target.id).order_by(Snapshot.scanned_at, Snapshot.id).all()
         for snapshot in snapshots:
+            # 首扫与中间进度没有公共资产的首次出现权限，离线回填与实时写入使用同一口径。
+            if not snapshot.scheduled_slot and snapshot_quality(snapshot).get("source_policy") in API_POLICIES:
+                continue
             if snapshot.coverage in {"failed", "private"} or private_errors(json.loads(snapshot.errors_json or "[]")):
                 continue
             for item in snapshot.items:
@@ -80,11 +84,13 @@ def backfill():
         for job in jobs:
             if not job.started_at:
                 continue
-            matches = [s for s in snapshots if job.started_at <= s.scanned_at <= job.finished_at]
+            slot = db.session.get(ScanBatch, job.batch_id).slot_key
+            matches = [s for s in snapshots if job.started_at <= s.scanned_at <= job.finished_at
+                       and (s.scheduled_slot == slot or snapshot_quality(s).get("source_policy") not in API_POLICIES)]
             if len(matches) != 1:
                 continue  # 没有唯一作业关联时不猜测历史深度基线。
             snapshot = matches[0]
-            day = db.session.get(ScanBatch, job.batch_id).slot_key[:10]
+            day = slot[:10]
             if db.session.get(DailyObservation, (target.id, day)):
                 continue
             errors = json.loads(snapshot.errors_json or "[]")

@@ -47,7 +47,6 @@ def detail_subscriber(args, target_id):
 
 def scoped_targets(args, user):
     query = search_targets(SteamTarget.query, args.get("q", "").strip())
-    query = filter_warehouse(query, user, args)
     scope = {"failed_batch": None, "subscriber": None}
     if "failed_batch" in args:
         batch = db.session.get(ScanBatch, _scope_id(args, "failed_batch"))
@@ -64,6 +63,7 @@ def scoped_targets(args, user):
             raise LookupError("该账号不存在")
         query = query.filter(SteamTarget.subscriptions.any(Subscription.user_id == customer.id))
         scope["subscriber"] = {"id": customer.id, "username": customer.username}
+    query, summary = filter_warehouse(query, user, args)
     order = args.get("order", "newest")
     clock = SteamTarget.last_scan_at if can_inventory_diagnostics(user) else SteamTarget.last_success_at
     if order == "recent_scan":
@@ -74,7 +74,7 @@ def scoped_targets(args, user):
         query = query.outerjoin(counts, counts.c.target_id == SteamTarget.id).order_by(func.coalesce(counts.c.n, 0).desc())
     elif order != "newest":
         raise ValueError("未知的监控排序方式")
-    return query.order_by(SteamTarget.created_at.desc(), SteamTarget.id.desc()), scope, order, clock.key
+    return query.order_by(SteamTarget.created_at.desc(), SteamTarget.id.desc()), scope, order, clock.key, summary
 
 
 def target_names(targets, user, subscriber_id=None):

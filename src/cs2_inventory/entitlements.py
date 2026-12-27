@@ -162,6 +162,11 @@ def target_daily_eligible(target: SteamTarget, *, now: datetime | None = None) -
 def scan_job_eligible(job: ScanJob, *, now: datetime | None = None) -> bool:
     if job.kind in {"manual", "instant"}:
         return True
+    if job.kind == "initial" and job.requested_by is not None:
+        from .inventory_access import initial_jobs
+        owner = db.session.get(User, job.requested_by)
+        return bool(owner and daily_eligible_user(owner, now=now)
+                    and initial_jobs(owner.id, [job.target_id]).filter(ScanJob.id == job.id).count())
     target = db.session.get(SteamTarget, job.target_id) if job.target_id else None
     if not target:
         return False
@@ -260,14 +265,14 @@ def revoke_activation_code(row: ActivationCode) -> None:
 
 
 def protected_snapshot_ids(*, now: datetime | None = None) -> set[int]:
+    from .inventory_access import visible_snapshots
     now = aware_utc(now or utcnow())
     result: set[int] = set()
     for user in User.query.filter_by(account_kind="customer").all():
         if entitlement_state(user, now=now) != "grace":
             continue
         for sub in user.subscriptions:
-            rows = Snapshot.query.filter(
-                Snapshot.target_id == sub.target_id, Snapshot.scheduled_slot.is_not(None),
+            rows = visible_snapshots(Snapshot.query, user, [sub.target_id]).filter(
                 Snapshot.scanned_at <= user.activation_expires_at,
             ).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
             if rows:

@@ -30,6 +30,7 @@ from .models import (
 )
 from .observation import new_protected_units, snapshot_quality
 from .scheduling import SCHEDULED_ROUNDS
+from .subscription_scans import personal_reports
 
 
 def _protected_round(quality):
@@ -309,6 +310,22 @@ def scan_revision(user, args):
     return {"revision": _revision(user, labels, utcnow(), cutoff)}
 
 
+def _personal_baselines(records, user, labels, slot_key, start, end):
+    """个人首扫无新增。首个后续固定轮才用首扫作对照，其余复用公共摘要。"""
+    for tid, report in personal_reports(user.id, labels).items():
+        if not report["protected"]:
+            continue
+        first_at = datetime.fromisoformat(report["at"])
+        if not slot_key and start <= first_at < end:
+            first = beijing_iso(first_at)
+            if tid not in records or records[tid]["scanned_at"] <= first:
+                records[tid] = {"scanned_at": first, "baseline_at": None, "items": []}
+        signal = report.get("signal")
+        if signal and (not slot_key or slot_key == report["signal_slot"]):
+            if tid in records and records[tid]["scanned_at"] == signal["scanned_at"]:
+                records[tid] = signal
+
+
 def protected_feed(user, args):
     scope, labels, cutoff = _visible_scope(user, args)
     day, slot, slot_key = _dates(args)
@@ -390,6 +407,8 @@ def protected_feed(user, args):
         if can_inventory_diagnostics(user):
             from .protected_extra_feed import merge_extra_reports
             merge_extra_reports(records, labels, start, end)
+    if not can_inventory_diagnostics(user):
+        _personal_baselines(records, user, labels, slot_key, start, end)
     if choose_recent_day:
         # 选择有保护记录的最近自然日，而非有新增的最近日。
         latest_date = max((r["scanned_at"][:10] for r in records.values()), default=None)

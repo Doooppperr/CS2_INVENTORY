@@ -300,14 +300,16 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
                 "platform_limit": app.config["MAX_TARGETS"],
                 "platform_limit_enforced": False,
                 "latest_scan_at": None,
+                "protected_summary": {"accounts": 0, "items": 0, "observed": 0, "total": 0},
                 "entitlement": entitlement_public(user),
             })
         from .warehouse import personal_warehouse_query, with_marks
-        query = personal_warehouse_query(user, request.args)
+        query, summary = personal_warehouse_query(user, request.args)
         page, pagination = canonical_pagination(query, per_page=app.config["PAGE_SIZE"])
         latest_scan_at = latest_subscription_time(user, user_state)
         return jsonify({
             "items": with_marks(monitor_cards(pagination.items, user), user),
+            "protected_summary": summary,
             "page": page,
             "pages": pagination.pages,
             "total": pagination.total,
@@ -336,7 +338,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         except PermissionError as exc:
             return jsonify({"error": str(exc)}), 403
         subscription = Subscription.query.filter_by(user_id=user.id, target_id=target.id).one()
-        job_id = job.id if job and can_inventory_diagnostics(user) else None
+        job_id = job.id if job else None
         return jsonify({"monitor": monitor_public(subscription, user), "job_id": job_id, "created_target": created}), 201
 
     def accessible_target(user: User, target_id: int) -> tuple[SteamTarget, Subscription | None] | None:
@@ -522,7 +524,21 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         job = db.session.get(ScanJob, job_id)
         if not job or (user.role != "admin" and job.requested_by != user.id):
             return jsonify({"error": "任务不存在"}), 404
-        if job.kind in {"initial", "manual", "instant"} and not can_inventory_diagnostics(user):
+        if job.kind == "initial" and not can_inventory_diagnostics(user):
+            from .inventory_access import initial_jobs
+            from .models import SubscriptionScan
+            state = entitlement_state(user)
+            if state == "expired":
+                return jsonify({"error": "任务不存在"}), 404
+            mine = initial_jobs(user.id, [job.target_id]).filter(ScanJob.id == job.id)
+            if state == "grace":
+                mine = mine.filter(ScanJob.finished_at <= user.activation_expires_at)
+            owned = mine.with_entities(SubscriptionScan.snapshot_id).first()
+            if not owned:
+                return jsonify({"error": "任务不存在"}), 404
+            result = {"target_id": job.target_id, "snapshot_id": owned.snapshot_id} if owned.snapshot_id else None
+            return jsonify(id=job.id, status=job.status, kind=job.kind, result=result)
+        if job.kind in {"manual", "instant"} and not can_inventory_diagnostics(user):
             return jsonify({"error": "任务不存在"}), 404
         if job.expires_at and job.expires_at.replace(tzinfo=timezone.utc) <= utcnow():
             return jsonify({"error": "查询结果已过期"}), 410
@@ -710,7 +726,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
     @admin_required
     def admin_targets(_user):
         try:
-            query, scope, order, clock = scoped_targets(request.args, _user)
+            query, scope, order, clock, summary = scoped_targets(request.args, _user)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         except LookupError as exc:
@@ -718,7 +734,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         page, pagination = canonical_pagination(query, per_page=20)
         subscriber = scope["subscriber"]["id"] if scope["subscriber"] else None
         return jsonify({"items": admin_target_cards(pagination.items, _user, subscriber), "scope": scope,
-                        "order": order, "order_time_field": clock, "page": page, "pages": pagination.pages, "total": pagination.total})
+                        "protected_summary": summary, "order": order, "order_time_field": clock, "page": page, "pages": pagination.pages, "total": pagination.total})
 
     @app.get("/api/admin/targets/<int:target_id>/protected-additions")
     @admin_required

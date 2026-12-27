@@ -11,6 +11,7 @@ from ..database import db
 from ..inventory_access import visible_snapshots
 from ..models import Snapshot, beijing_iso
 from ..observation import snapshot_quality
+from ..subscription_scans import personal_reports
 from .archive import _assets, _holdings, unpack, utc_time
 from .models import AnalysisDay
 
@@ -69,11 +70,30 @@ class ReportData:
         events = db.session.query(day.target_id, day.day, day.events, day.private).filter(
             *match, day.day >= self.dates[-1])
         # 私有行包含当日固定轮和加扫的合并序列，不能再叠加固定轮。
-        selected = {(tid, date): blob for tid, date, blob, _ in events.order_by(day.private)}
+        selected = {(tid, date): unpack(blob) for tid, date, blob, _ in events.order_by(day.private)}
+        initial = {} if sel.private else personal_reports(sel.viewer_id, sel.targets)
+        holdings = {}
+        for tid, report in initial.items():
+            at = utc_time(report["at"])
+            date = beijing_iso(at)[:10]
+            if "holdings" not in report or date > self.dates[0] or (sel.cutoff and at > sel.cutoff):
+                continue
+            holdings[tid] = (at, report["holdings"])
+            if date >= self.dates[-1]:
+                # 首扫只记录持仓。校正下一次定时轮时，不能把公共增量再累加一次。
+                rows = selected.setdefault((tid, date), [])
+                rows.append([report["at"], None])
+                rows.sort(key=lambda row: row[0])
+            if event := report.get("event"):
+                event_day = beijing_iso(utc_time(event[0]))[:10]
+                for row in selected.get((tid, event_day), ()):
+                    if row[0] == event[0]:
+                        row[1] = event[1]
+                        break
         frozen = set()
-        for (tid, date), blob in selected.items():
+        for (tid, date), entries in selected.items():
             observed = False
-            for stamp, delta in unpack(blob):
+            for stamp, delta in entries:
                 if sel.cutoff and utc_time(stamp) > sel.cutoff:
                     if observed:
                         frozen.add(tid)
@@ -105,9 +125,12 @@ class ReportData:
         if frozen:
             self._frozen_holdings(frozen, sel.cutoff)
         for tid, stamp, blob in rows.order_by(day.private.desc()):
-            if tid in self.updates:
+            if tid in self.updates or (tid in holdings and holdings[tid][0] > utc_time(stamp)):
                 continue
             self._set_holdings(tid, stamp, unpack(blob))
+        for tid, (at, items) in holdings.items():
+            if tid not in self.updates:
+                self._set_holdings(tid, at, items)
 
     def _set_holdings(self, tid, stamp, stocks):
         self.updates[tid] = beijing_iso(stamp)
@@ -119,7 +142,9 @@ class ReportData:
 
     def _frozen_holdings(self, targets, cutoff):
         # 只有宽限期恰好截断日内多轮时才取受保护的到期前快照。绝不读到期后的日末持仓。
-        visible = visible_snapshots(Snapshot.query, None, targets).filter(
+        from ..models import User
+        viewer = db.session.get(User, self.selection.viewer_id)
+        visible = visible_snapshots(Snapshot.query, viewer, targets).filter(
             Snapshot.scanned_at <= cutoff, Snapshot.coverage.in_(("ok", "complete")),
         )
         latest = visible.with_entities(

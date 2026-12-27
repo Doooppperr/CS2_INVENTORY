@@ -34,6 +34,7 @@ from .models import (
     SnapshotItem,
     SteamTarget,
     Subscription,
+    SubscriptionScan,
     SystemState,
     TargetAssetHistory,
     User,
@@ -103,6 +104,10 @@ def snapshot_public(snapshot: Snapshot, *, include_items: bool = True) -> dict:
         "errors": json.loads(snapshot.errors_json or "[]"),
         "quality": quality,
     }
+    if getattr(snapshot, "scheduled_slot", None):
+        data["scan_source"] = "scheduled"
+    elif isinstance(snapshot.id, str) and snapshot.id.startswith("a:"):
+        data["scan_source"] = "extra"
     if include_items:
         rows = Counter()
         newest_discovery: dict[tuple[str, bool], float] = {}
@@ -216,13 +221,14 @@ def queue_job(target: SteamTarget, *, kind: str, requested_by: int | None = None
     db.session.execute(update(SteamTarget).where(SteamTarget.id == target.id).values(persona_name=SteamTarget.persona_name))
     # 私查不发布到共享仓库，也不能代替订阅者的首次扫描。
     private = kind in {"manual", "instant"}
-    existing = ScanJob.query.filter(
-        ScanJob.target_id == target.id,
-        ScanJob.status.in_(["queued", "running"]),
-        ScanJob.kind == kind if private else ScanJob.kind.notin_(("manual", "instant")),
-    ).first()
-    if existing:
-        return existing
+    # 新订阅已经在 add_monitor 内按用户去重，不能复用其他人或退订前的首扫。
+    if kind != "initial" or requested_by is None:
+        existing = ScanJob.query.filter(
+            ScanJob.target_id == target.id, ScanJob.status.in_(["queued", "running"]),
+            ScanJob.kind == kind, ScanJob.batch_id == batch_id,
+        ).first()
+        if existing:
+            return existing
     job = ScanJob(
         target_id=target.id,
         steamid=target.steamid,
@@ -268,8 +274,11 @@ def add_monitor(user: User, steamid: str) -> tuple[SteamTarget, ScanJob | None, 
             target = SteamTarget.query.filter_by(steamid=steamid).first()
             if target is None:
                 raise
-    db.session.add(Subscription(user_id=user_id, target_id=target.id))
-    job = queue_job(target, kind="initial", requested_by=user_id) if created or not latest_snapshot(target.id) else None
+    subscription = Subscription(user_id=user_id, target_id=target.id)
+    db.session.add(subscription)
+    job = queue_job(target, kind="initial", requested_by=user_id)
+    db.session.flush()
+    db.session.add(SubscriptionScan(subscription_id=subscription.id, job_id=job.id))
     db.session.commit()
     return target, job, created
 
@@ -293,9 +302,26 @@ def delete_monitor(user: User, target: SteamTarget) -> bool:
     return deleted_target
 
 
+def restore_target_after_unsubscribe(target):
+    if target.scan_status not in {"queued", "running", "scanning"}:
+        return
+    active = ScanJob.query.filter(
+        ScanJob.target_id == target.id, ScanJob.status.in_(("queued", "running")),
+        ScanJob.kind.notin_(("manual", "instant")),
+    ).first()
+    if not active:
+        target.scan_status = "ready" if target.last_success_at else "pending"
+
+
 def delete_user_account(user: User) -> int:
     """Permanently delete a user and targets that only they subscribed to."""
     targets = list({subscription.target for subscription in user.subscriptions})
+    # 删除用户会把 requested_by 置空，先结束其首扫，避免共享仓库留下无主的付费任务。
+    affected = set()
+    for job in ScanJob.query.filter(ScanJob.requested_by == user.id, ScanJob.kind == "initial",
+                                    ScanJob.status.in_(("queued", "running"))):
+        job.status, job.finished_at = "cancelled", utcnow()
+        affected.add(job.target_id)
     db.session.delete(user)
     db.session.flush()
     deleted_targets = 0
@@ -303,6 +329,8 @@ def delete_user_account(user: User) -> int:
         if Subscription.query.filter_by(target_id=target.id).count() == 0:
             db.session.delete(target)
             deleted_targets += 1
+        elif target.id in affected:
+            restore_target_after_unsubscribe(target)
     db.session.commit()
     return deleted_targets
 
@@ -323,9 +351,17 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
         target.last_error = "；".join(reasons)
     if status in {"private", "failed"}:
         return None
+    from .api_inventory import API_POLICIES
+    from .inventory_access import snapshot_slot
+
+    quality = unified.get("_quality") or {}
+    slot = snapshot_slot(target, quality)
+    api_round = quality.get("source_policy") in API_POLICIES
     history = {row.asset_key: row for row in TargetAssetHistory.query.filter_by(target_id=target.id)}
 
-    previous = latest_snapshot(target.id)
+    # 定时轮的“首次见到”只能由定时轮更新。其他人的首扫及中间进度不能
+    # 把本人下一轮才见到的新增改判为回流。旧非 API 采样仍用上次快照补充身份。
+    previous = None if api_round else latest_snapshot(target.id)
     previous_seen = {
         item.asset_key: (item.first_seen_at or previous.scanned_at)
         for item in previous.items
@@ -336,8 +372,6 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
     unresolved_count = canonicalize_unified(target, unified, language=language)
     public = public_payload(unified, scanned_at=beijing_iso(scanned_at))
     blob = gzip.compress(json.dumps(public, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-    from .inventory_access import snapshot_slot
-    slot = snapshot_slot(target, unified.get("_quality") or {})
     if slot:
         # A retried batch supersedes its earlier result without removing admin history.
         Snapshot.query.filter_by(target_id=target.id, scheduled_slot=slot).update({"scheduled_slot": None})
@@ -358,7 +392,7 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
         asset.setdefault("observation", "live")
         key = asset["asset_key"]
         first_seen = previous_seen.get(key, scanned_at)
-        if reliable_id(key) and asset.get("observation") == "live":
+        if (slot or not api_round) and reliable_id(key) and asset.get("observation") == "live":
             if key in history:
                 history[key].last_seen_at = scanned_at
             else:
@@ -385,8 +419,10 @@ def store_snapshot(target: SteamTarget, unified: dict) -> Snapshot | None:
     target.last_scan_at = snapshot.scanned_at
 
     from .analysis import archive_snapshot
+    from .subscription_scans import record_subscription_scan
     db.session.flush()
     archive_snapshot(snapshot)
+    record_subscription_scan(db.session, snapshot, quality)
     return snapshot
 
 
@@ -532,6 +568,9 @@ def prune_expired() -> dict:
     expired_jobs = ScanJob.query.filter(ScanJob.expires_at.is_not(None), ScanJob.expires_at < now).all()
 
     keep_ids: set[int] = set(protected)
+    # 首扫属于订阅者自己。即便多人同天添加同一仓库，也要分别保留其对比基线。
+    initial_ids = {key for (key,) in db.session.query(SubscriptionScan.snapshot_id)
+                   .filter(SubscriptionScan.snapshot_id.is_not(None))}
     from .inventory_views import (
         complete_snapshot,
         is_api_snapshot,
@@ -543,7 +582,17 @@ def prune_expired() -> dict:
         by_target.setdefault(row.target_id, []).append(row)
     for history in by_target.values():
         # A newer private or in-progress scan cannot displace the public display dependencies.
-        for rows in (history, [row for row in history if row.scheduled_slot]):
+        scheduled = [row for row in history if row.scheduled_slot]
+        personal = []
+        for row in history:
+            if row.id not in initial_ids:
+                continue
+            if _aware_utc(row.scanned_at) >= cutoff:
+                keep_ids.add(row.id)
+            else:
+                # 超期仅保留个人展示仍依赖的完整结果和分区。
+                personal.append([item for item in history if item.scheduled_slot or item.id == row.id])
+        for rows in (history, scheduled, *personal):
             keep_ids.update(section_snapshot_ids(rows))
             full = complete_snapshot([row for row in rows if is_api_snapshot(row)])
             if full:

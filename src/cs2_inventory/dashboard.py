@@ -9,6 +9,7 @@ from .auth import can_inventory_diagnostics
 from .dashboard_access import dashboard_scope
 from .database import db
 from .entitlements import entitlement_state
+from .inventory_access import initial_observations
 from .models import (
     BEIJING_TIMEZONE,
     DailyObservation,
@@ -171,6 +172,11 @@ def dashboard_data(user, args):
     if cutoff:
         query = query.filter(DailyObservation.scanned_at <= cutoff)
     observations = {r.target_id: r for r in query}
+    for (tid, _), stamp in initial_observations(user, ids, day, day, cutoff).items():
+        if tid not in observations:
+            # 仅在响应内标出订阅者已经看到的持仓，不写 DailyObservation。
+            observations[tid] = DailyObservation(target_id=tid, day=day.isoformat(), status="ready", scanned_at=stamp,
+                report_json=json.dumps({"scanned_at": beijing_iso(stamp), "baseline_only": True, "comparable": False}))
     # 进度也先做目标与到期时间过滤，不能泄漏其他用户或冻结后的作业。
     jobs = ScanJob.query.join(ScanBatch, ScanJob.batch_id == ScanBatch.id).filter(
         ScanJob.target_id.in_(ids), ScanBatch.slot_key == f"{day.isoformat()}-R2")

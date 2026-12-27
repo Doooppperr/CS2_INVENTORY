@@ -7,7 +7,7 @@ from flask import current_app
 
 from .inventory_timeline import apply_latest, resolve, timeline
 from .inventory_views import is_api_snapshot
-from .models import beijing_iso
+from .models import Snapshot, SubscriptionScan, beijing_iso
 from .observation import snapshot_quality
 from .services import snapshot_diff, snapshot_public
 
@@ -16,6 +16,11 @@ def with_timeline(target, user, detail):
     """Keep partial rounds in inventory history, but only offer comparable scans in the picker."""
     history = detail["history"]
     by_id = {row["id"]: row for row in history}
+    first_ids = {row[0] for row in SubscriptionScan.query.with_entities(
+        SubscriptionScan.snapshot_id).filter(SubscriptionScan.snapshot_id.in_(by_id))} if by_id else set()
+    for row in history:
+        if row["id"] in first_ids:
+            row["scan_source"] = "initial"
     candidates = timeline(target, user)
     extra = [item for item in candidates if item["source"] == "extra"]
     if extra:
@@ -32,8 +37,13 @@ def with_timeline(target, user, detail):
             row = by_id.get(item["id"])
             if not row or not policy or row["quality"].get("source_policy") != policy or not row["quality"].get("comparable"):
                 continue
+            item["scan_source"] = row.get("scan_source", "regular")
+        else:
+            item["scan_source"] = "extra"
         selectable.append(item)
     detail["timeline"] = selectable
+    if latest and latest["id"] in first_ids:
+        latest["scan_source"] = "initial"
     return apply_latest(target, user, detail)
 
 
@@ -115,4 +125,6 @@ def historical_snapshot(target, user, ref):
             break
     data = snapshot_public(row)
     data["source"] = "extra" if ref.startswith("a:") else "regular"
+    if isinstance(row, Snapshot) and not row.scheduled_slot and SubscriptionScan.query.filter_by(snapshot_id=row.id).first():
+        data["scan_source"] = "initial"
     return {"snapshot": data, "diff": snapshot_diff(row, previous)}

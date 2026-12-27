@@ -31,6 +31,7 @@ class Selection:
     dates: list[str]
     targets: dict
     aliases: dict
+    viewer_id: int
 
 
 def select_targets(user, args):
@@ -78,4 +79,4 @@ def select_targets(user, args):
     if owner is None:
         for tid in aliases:
             aliases[tid].extend(row["remark"] for row in names[tid]["remarks"])
-    return Selection(scope, user_id, privileged, cutoff, dates, records, aliases)
+    return Selection(scope, user_id, privileged, cutoff, dates, records, aliases, user.id)

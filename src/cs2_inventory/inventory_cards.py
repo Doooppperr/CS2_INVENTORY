@@ -13,12 +13,12 @@ from .auth import can_inventory_diagnostics
 from .database import db
 from .entitlements import entitlement_state
 from .extra_scans import AdminScanRun
-from .inventory_access import scheduled_jobs, visible_snapshots
+from .inventory_access import initial_jobs, visible_scan_issues, visible_snapshots
 from .inventory_timeline import _extra_snapshot, complete_extra_runs
 from .inventory_views import inventory_sources, inventory_view
 from .localization import localization_map
 from .models import ScanJob, Snapshot, TargetAssetHistory, beijing_iso
-from .observation import scan_status_details
+from .observation import private_errors, scan_status_details
 from .scheduling import as_utc
 
 
@@ -116,17 +116,32 @@ def card_sources(ids, user):
     return plans, latest
 
 
-def _public_state(target, snapshot, view, job):
-    # 目标的全局时间还包含初扫和中间进度，公开卡片只能从可见结果取时间。
+def _private_failure(issue):
+    try:
+        contexts = json.loads(issue.result_json or "{}").get("diagnostics", {}).get("api_contexts")
+    except (ValueError, AttributeError):
+        contexts = None
+    if contexts:
+        return all(contexts.get(section, {}).get("private") for section in ("protected", "other"))
+    return private_errors((issue.error or "").split("; "))
+
+
+def _public_state(snapshot, view, issue):
+    # 失败仍保留上次可见库存，错误和时间均不读取共享目标的全局状态。
     status = "pending"
     stamp = success = error = None
     if snapshot:
         status = "ready" if snapshot.coverage in ("complete", "ok") else "partial"
         stamp = beijing_iso(snapshot.scanned_at)
         success = stamp if status == "ready" else view["last_complete_snapshot_at"]
-    if (job and job.status == "failed" and job.finished_at and target.scan_status in {"failed", "private"}
-            and (not snapshot or as_utc(job.finished_at) >= as_utc(snapshot.scanned_at))):
-        status, error, stamp = target.scan_status, target.last_error, beijing_iso(job.finished_at)
+    if issue:
+        status, stamp = issue.status, beijing_iso(issue.finished_at)
+        if status == "failed" and _private_failure(issue):
+            status = "private"
+        if status == "cancelled":
+            status, error = "failed", "扫描已取消"
+        elif status in {"private", "failed"}:
+            error = "已私密" if status == "private" else "扫描失败"
     view.update(scan_status=status, last_error=error, updating=False, last_scan_at=stamp, last_success_at=success,
                 **scan_status_details(status, last_error=error))
 
@@ -138,19 +153,36 @@ def card_inventories(targets, user):
     plans, latest = card_sources(ids, user)
     diagnostics = can_inventory_diagnostics(user)
     jobs = {}
-    job_ids = ids if diagnostics else [t.id for t in targets if t.scan_status in {"private", "failed"}]
-    if job_ids and entitlement_state(user) not in {"grace", "expired"}:
-        query = db.session.query(func.max(ScanJob.id)).filter(ScanJob.target_id.in_(job_ids))
-        if not diagnostics:
-            query = scheduled_jobs(query)
+    initial = {}
+    current = entitlement_state(user) not in {"grace", "expired"}
+    if diagnostics and current:
+        pending = initial_jobs(user.id, ids).filter(ScanJob.status.in_(("queued", "running", "failed", "cancelled")))
+        initial = {job.target_id: job for job in pending.with_entities(
+            ScanJob.target_id, ScanJob.id, ScanJob.status, ScanJob.finished_at,
+        )}
+        query = db.session.query(func.max(ScanJob.id)).filter(ScanJob.target_id.in_(ids))
         jobs = {job.target_id: job for job in ScanJob.query.filter(ScanJob.id.in_(query.group_by(ScanJob.target_id)))}
+    elif current:
+        legacy = [t.id for t in targets if latest[t.id] is None and t.scan_status in {"private", "partial", "failed"}]
+        issues = visible_scan_issues(user, ids, page_legacy_ids=legacy)
+        rows = db.session.query(issues, ScanJob.id, ScanJob.kind, ScanJob.error, ScanJob.result_json).outerjoin(
+            ScanJob, ScanJob.id == issues.c.job_id,
+        )
+        for row in rows:
+            snapshot = latest[row.target_id]
+            if row.status in {"queued", "running"}:
+                initial[row.target_id] = row
+            elif not snapshot or as_utc(row.finished_at) >= as_utc(snapshot.scanned_at):
+                jobs[row.target_id] = row
+                if row.kind == "initial":
+                    initial[row.target_id] = row
     result = {}
     for target in targets:
         key = target.id
         snapshot, plan, job = latest[key], plans[key], jobs.get(key)
         view = inventory_view(key, None, include_items=False, sources=plan)
         if not diagnostics:
-            _public_state(target, snapshot, view, job)
+            _public_state(snapshot, view, job)
         else:
             view["diagnostics"] = dict(plan.last_quality)
             if job and job.result_json:
@@ -161,5 +193,11 @@ def card_inventories(targets, user):
                     view["last_scan_at"] = view["last_success_at"]
                     if target.scan_status not in {"queued", "running", "scanning"}:
                         view.update(scan_status="ready", last_error=None, **scan_status_details("ready"))
+        first = initial.get(key)
+        if first and first.status in {"queued", "running"}:
+            view.update(updating=True, initial_job_id=first.id, initial_scan_status=first.status)
+        elif (first and first.finished_at and (not snapshot or as_utc(first.finished_at) >= as_utc(snapshot.scanned_at))
+              and (not job or not job.finished_at or as_utc(first.finished_at) >= as_utc(job.finished_at))):
+            view["initial_scan_status"] = first.status
         result[key] = snapshot, view
     return result
