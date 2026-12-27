@@ -5,6 +5,7 @@ import dataclasses
 from datetime import datetime, timezone
 
 from . import inventory_engine as engine
+from .research.observations import PublicPages
 
 
 def fetch_visible_inventory(steamid, *, language="schinese", timeout=20, max_pages=20):
@@ -14,6 +15,7 @@ def fetch_visible_inventory(steamid, *, language="schinese", timeout=20, max_pag
                "private": False, "returned_assets": 0, "declared_total": None}
     rows, cursors, declared = [], set(), set()
     cursor = None
+    observed = PublicPages()
     try:
         for _ in range(max_pages):
             params = {"l": language, "count": 2000}
@@ -36,6 +38,13 @@ def fetch_visible_inventory(steamid, *, language="schinese", timeout=20, max_pag
                 if count < 0:
                     raise ValueError("Steam 数量异常")
                 declared.add(count)
+            # 只在本来就取得的公开响应中观察徽标，完整翻页后保留分类计数。
+            # 旧适配器可以合并重复页。出现歧义时跳过本次统计，不改变库存和计费。
+            if observed is not None:
+                try:
+                    observed.add(payload)
+                except (ValueError, TypeError, OverflowError):
+                    observed = None
             parsed = {row.assetid: row for row in engine.asset_records_from_raw_payload(
                 payload, source="steam:context2:freshness=live")}
             for asset in assets:
@@ -74,6 +83,15 @@ def fetch_visible_inventory(steamid, *, language="schinese", timeout=20, max_pag
             raise ValueError("Steam 返回数量超过声明数量")
         context.update(displayable=True, inventory_complete=(len(declared) == 1 and total == expected),
                        scanned_at=datetime.now(timezone.utc).isoformat())
+        if observed is not None:
+            try:
+                counts = observed.finish().summary()
+                if counts["visible_assets"] == len(rows) and counts["visible_units"] == total:
+                    context["public_badges"] = {
+                        state: counts["visible_" + state] for state in ("protected", "unprotected", "listed", "unknown")
+                    }
+            except (ValueError, TypeError, OverflowError):
+                pass
         return rows, context
     except (engine.SteamQueryError, ValueError, TypeError, KeyError, OSError) as exc:
         context["errors"] = [f"steam:context2: {exc}"]
