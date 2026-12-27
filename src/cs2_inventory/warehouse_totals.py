@@ -4,7 +4,7 @@ from __future__ import annotations
 import zlib
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, literal
 from sqlalchemy.orm import undefer
 
 from .api_inventory import API_POLICIES
@@ -27,22 +27,22 @@ def _regular_sections(scope, user):
         Snapshot.coverage.notin_(("failed", "private")))
     if entitlement_state(user) == "grace":
         visible = visible.filter(Snapshot.scanned_at <= user.activation_expires_at)
-    rows = visible.with_entities(Snapshot.id, Snapshot.target_id, Snapshot.scanned_at,
-                                 Snapshot.coverage, Snapshot.errors_json, Snapshot.payload_gzip).subquery()
+    # 先按仓库索引定位最新可见轮次。正常只从 SQLite 取每仓一份压缩数据。
     key = scope.c.target
-    records = (db.session.query(key, rows).select_from(scope).outerjoin(rows, rows.c.target_id == key)
-               .order_by(key, rows.c.scanned_at.desc(), rows.c.id.desc()))
+    scoped = visible.filter(Snapshot.target_id == key).correlate(scope)
+    latest = (scoped.with_entities(Snapshot.id)
+              .order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).limit(1).scalar_subquery())
+    last_full = literal(None)
+    if can_inventory_diagnostics(user):
+        last_full = (scoped.filter(Snapshot.coverage.in_(("complete", "ok")))
+                     .with_entities(func.max(Snapshot.scanned_at)).scalar_subquery())
+    records = (db.session.query(key, last_full, Snapshot).select_from(scope)
+               .outerjoin(Snapshot, Snapshot.id == latest))
     sections, complete, targets = {}, {}, set()
-    counts, missing = {}, {}
-    for row in records.yield_per(128):
-        target = row.target
-        targets.add(target)
-        if row.id is None:
-            continue
-        if row.coverage in ("complete", "ok"):
-            complete.setdefault(target, as_utc(row.scanned_at))
-        if target in sections:
-            continue
+    counts, missing, unresolved = {}, {}, {}
+
+    def consume(row):
+        target = row.target_id
         quality, stored = snapshot_metadata(row)
         context = quality.get("api_contexts", {}).get("protected", {})
         if quality.get("source_policy") in API_POLICIES and displayable(context):
@@ -56,6 +56,22 @@ def _regular_sections(scope, user):
                 counts[target] = amount
             else:
                 missing[row.id] = target
+
+    for target, finished, row in records:
+        targets.add(target)
+        if finished is not None:
+            complete[target] = as_utc(finished)
+        if row is not None:
+            consume(row)
+            if target not in sections:
+                unresolved[target] = row.id
+    # 最新一轮没返回保护区时，继续沿用最近能看到的保护区，保持与逐仓详情一致。
+    if unresolved:
+        history = (visible.filter(Snapshot.target_id.in_(unresolved), Snapshot.id.notin_(unresolved.values()))
+                   .order_by(Snapshot.target_id, Snapshot.scanned_at.desc(), Snapshot.id.desc()))
+        for row in history.yield_per(128):
+            if row.target_id not in sections:
+                consume(row)
     for row_id, values in section_totals(missing.keys(), protected_only=True).items():
         counts[missing[row_id]] = values["protected"]
     return targets, sections, complete, counts

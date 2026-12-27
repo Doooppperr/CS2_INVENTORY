@@ -2,8 +2,8 @@
 import gzip
 import json
 import unittest
-from unittest.mock import patch
 from datetime import timedelta
+from unittest.mock import patch
 
 from sqlalchemy import event
 
@@ -11,6 +11,7 @@ from cs2_inventory.database import db
 from cs2_inventory.inventory_metrics import card_metrics, section_totals, stored_totals
 from cs2_inventory.inventory_views import inventory_sources, inventory_view
 from cs2_inventory.models import SnapshotItem
+from cs2_inventory.observation import snapshot_quality
 from cs2_inventory.services import snapshot_public
 from tests import test_api_inventory as fixtures
 from tests.test_admin_scans import START
@@ -65,6 +66,14 @@ class InventoryMetricsTests(unittest.TestCase):
             result = client.get("/api/monitors?include_protected_summary=1").get_json()
             self.assertFalse(read.call_args.args[0])
         self.assertEqual(result["protected_summary"], {"items": 0, "observed": 1, "accounts": 0, "total": 1})
+
+    def test_selecting_current_and_comparison_days_skips_unrelated_payloads(self):
+        rows = [snapshot(self.target, START - timedelta(days=day), 20-day, 2) for day in range(15)]
+        with patch("cs2_inventory.inventory_views.snapshot_quality", wraps=snapshot_quality) as decoded:
+            sources = inventory_sources(iter(rows))
+        self.assertIs(sources.full, rows[0])
+        self.assertEqual(sources.baselines, {"1": rows[1], "7": rows[7]})
+        self.assertEqual([call.args[0] for call in decoded.call_args_list], [rows[0], rows[1], rows[7]])
 
     def test_no_item_instances_on_lists_and_no_item_loading_per_history_row(self):
         for offset in range(15):

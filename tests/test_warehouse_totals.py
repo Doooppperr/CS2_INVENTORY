@@ -117,6 +117,25 @@ class WarehouseTotalsTests(unittest.TestCase):
         self.assertEqual(admin["protected_summary"]["items"], sum(per_target.values()))
         self.assertEqual(self.listing()["protected_summary"]["items"], 4)
 
+    def test_latest_missing_protected_uses_previous_visible_section_and_preserves_zero(self):
+        for position, count in enumerate((7, 0, None)):
+            target = self.targets[position]
+            if count is not None:
+                snapshot(target, self.now - timedelta(days=2), count, 1)
+            # 其他人的首扫不会成为当前登录人的回查来源。
+            snapshot(target, self.now - timedelta(days=1), 90, 3, scheduled=False)
+            partial = snapshot(target, self.now, 0, 3, partial=True)
+            payload = json.loads(gzip.decompress(partial.payload_gzip))
+            payload["quality"]["api_contexts"]["protected"].update(complete=False, displayable=False)
+            partial.payload_gzip = gzip.compress(json.dumps(payload).encode())
+        db.session.commit()
+        result = self.listing(warehouse_filter="protected")
+        self.assertEqual(result["protected_summary"], dict(items=7, accounts=1, observed=2, total=25))
+        self.assertEqual([row["id"] for row in result["items"]], [self.targets[0].id])
+        self.assertEqual(result["items"][0]["inventory_sections"]["protected"]["total_items"], 7)
+        admin = self.listing(admin=True, subscriber_id=self.member.id, warehouse_filter="protected")
+        self.assertEqual(admin["protected_summary"], dict(items=270, accounts=3, observed=3, total=25))
+
     def test_grace_freezes_counts_and_expiry_hides_them(self):
         now = utcnow()
         snapshot(self.targets[0], self.now-timedelta(days=2), 4, 4)

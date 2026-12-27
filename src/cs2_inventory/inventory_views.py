@@ -23,19 +23,22 @@ class InventorySources:
     last_quality: dict
 
 def inventory_sources(rows):
-    # 先按时间降序选来源；只在入选的分区及 1/7 日基线中读取饰品。
-    api_rows = []
-    qualities = {}
+    """按时间降序选分区。找到完整轮次后只解压北京前一日和七日前的候选快照。"""
+    rows = list(rows)
+    qualities, sections, baselines = {}, {}, {}
+    full = newest = None
+
+    def quality(row):
+        if row.id not in qualities:
+            qualities[row.id] = snapshot_quality(row)
+        return qualities[row.id]
+
     for row in rows:
-        quality = snapshot_quality(row)
-        if quality.get("source_policy") in API_POLICIES:
-            api_rows.append(row)
-            qualities[row.id] = quality
-    newest = qualities[api_rows[0].id] if api_rows else {"source_policy": "legacy"}
-    sections = {}
-    full = None
-    for row in api_rows:
-        q = qualities[row.id]
+        q = quality(row)
+        if q.get("source_policy") not in API_POLICIES:
+            continue
+        if newest is None:
+            newest = q
         if full is None and q["source_policy"] == newest["source_policy"] and row.coverage == "complete" and q["comparable"]:
             full = row
         for section in SECTIONS:
@@ -43,24 +46,23 @@ def inventory_sources(rows):
                 sections[section] = row
         if full is not None and len(sections) == len(SECTIONS):
             break
-    baselines = {}
     current = sections.get("protected")
     if current and qualities[current.id]["api_contexts"]["protected"].get("complete"):
         current_date = date.fromisoformat(beijing_iso(current.scanned_at)[:10])
         dates = {(current_date - timedelta(days=n)).isoformat(): str(n) for n in (7, 1)}
-        for row in api_rows:
+        for row in rows:
             day = beijing_iso(row.scanned_at)[:10]
             if day not in dates:
                 continue
-            q = qualities[row.id]
-            if q["source_policy"] != qualities[current.id]["source_policy"] or not q.get("api_contexts", {}).get("protected", {}).get("complete"):
+            q = quality(row)
+            if q.get("source_policy") != qualities[current.id]["source_policy"] or not q.get("api_contexts", {}).get("protected", {}).get("complete"):
                 continue
             period = dates.pop(day)
             if q["comparable"]:
                 baselines[period] = row
             if not dates:
                 break
-    return InventorySources(sections, full, baselines, qualities, newest)
+    return InventorySources(sections, full, baselines, qualities, newest or {"source_policy": "legacy"})
 
 
 def _protected_changes(current, baseline):
