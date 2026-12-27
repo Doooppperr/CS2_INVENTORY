@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from datetime import timedelta
+from http.client import IncompleteRead
 from pathlib import Path
 from unittest import mock
 
@@ -28,7 +29,13 @@ from cs2_inventory.models import (
     utcnow,
 )
 from cs2_inventory.scheduling import SCHEDULED_ROUNDS
-from cs2_inventory.services import prune_expired, snapshot_diff, store_snapshot
+from cs2_inventory.services import (
+    add_monitor,
+    prune_expired,
+    snapshot_diff,
+    store_snapshot,
+)
+from cs2_inventory.steam_visible import fetch_visible_inventory
 from cs2_inventory.unified import unify_inventory
 from cs2_inventory.worker import process_job
 from tests.session_fixture import sign_in_fixture
@@ -197,6 +204,67 @@ class ApiInventoryTests(unittest.TestCase):
         elif isinstance(value, list):
             for item in value:
                 self.assert_business(item)
+
+    def run_interrupted_job(self, job, *responses):
+        job.status = "running"
+        job.started_at = utcnow()
+        db.session.commit()
+        # 在 read() 处模拟连接中断，覆盖真实的分区查询、重试和请求计数。
+        with (
+            mock.patch.object(engine, "steam_urlopen") as request,
+            mock.patch.object(engine.time, "sleep"),
+            mock.patch.object(engine, "REQUEST_THROTTLE", None),
+            mock.patch("cs2_inventory.worker._inventory_throttle") as throttle,
+            mock.patch("cs2_inventory.worker.fetch_persona_name", return_value="fixture"),
+            mock.patch("cs2_inventory.api_inventory.fetch_visible_inventory", fetch_visible_inventory),
+        ):
+            response = request.return_value.__enter__.return_value
+            response.headers = LIVE
+            response.read.side_effect = [
+                body if isinstance(body, Exception) else json.dumps(body).encode()
+                for body in responses
+            ]
+            process_job(job.id)
+        self.assertEqual(job.status, "completed", job.error)
+        self.assertEqual(request.call_count, len(responses))
+        self.assertEqual(throttle.call_count, 3)
+        self.assertEqual(
+            sum(row.credits for row in QuotaUsage.query.all()),
+            3 * self.app.config["INVENTORY_CREDITS_PER_REQUEST"],
+        )
+
+    def test_interrupted_initial_read_retries_the_same_page_and_publishes_once(self):
+        target, job, _ = add_monitor(self.user, "76561198000000002")
+        truncated = IncompleteRead(json.dumps(protected("999")).encode(), 10)
+        self.run_interrupted_job(job, truncated, protected(), ordinary())
+        detail = self.client(self.user).get(f"/api/monitors/{target.id}").json
+        self.assertEqual(detail["inventory_sections"]["protected"]["total_items"], 1)
+        self.assertEqual(len(detail["history"]), 1)
+        final = db.session.get(Snapshot, detail["history"][0]["id"])
+        self.assertEqual(final.coverage, "complete")
+        self.assertEqual({row.asset_key for row in final.items}, {"101", "102"})
+
+    def test_interrupted_protected_retries_keep_prior_count_and_refresh_other(self):
+        before = self.save()
+        job = scheduled_job(self.target, status="running")
+        self.run_interrupted_job(
+            job, IncompleteRead(b"["), IncompleteRead(b"[]"), ordinary(("104", "105"))
+        )
+        view = inventory_view(self.target.id, self.user)
+        self.assertEqual(view["last_complete_snapshot_id"], before.id)
+        self.assertEqual(view["inventory_sections"]["protected"]["total_items"], 1)
+        self.assertEqual(view["inventory_sections"]["other"]["total_items"], 2)
+        self.assertEqual(self.target.scan_status, "partial")
+
+    def test_interrupted_other_and_public_fallback_keep_initial_protected_result(self):
+        target, job, _ = add_monitor(self.user, "76561198000000002")
+        self.run_interrupted_job(job, protected(), *(IncompleteRead(b"{") for _ in range(6)))
+        detail = self.client(self.user).get(f"/api/monitors/{target.id}").json
+        self.assertEqual(detail["inventory_sections"]["protected"]["total_items"], 1)
+        self.assertIsNone(detail["inventory_sections"]["other"]["total_items"])
+        self.assertIsNone(detail["last_complete_snapshot_id"])
+        self.assertEqual(len(detail["history"]), 1)
+        self.assert_business(detail)
 
     def test_two_explicit_live_requests_and_immediate_protected_progress(self):
         progress = []

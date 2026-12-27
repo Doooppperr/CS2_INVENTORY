@@ -27,7 +27,20 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Counter, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from http.client import IncompleteRead
+from typing import (
+    Any,
+    Callable,
+    Counter,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
 APPID_CS2 = 730
 CONTEXTID_CS2 = "2"
@@ -264,7 +277,7 @@ def http_get_json_with_headers(
                 raise SteamQueryError(f"HTTP {exc.code}: {body[:300] or exc.reason}") from exc
             delay = _retry_delay_seconds(retry_after, body, attempt)
             time.sleep(delay)
-        except OSError as exc:
+        except (OSError, IncompleteRead) as exc:
             last_error = exc
             if attempt >= retries:
                 raise SteamQueryError(f"网络请求失败：{getattr(exc, 'reason', None) or exc}") from exc
