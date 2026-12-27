@@ -22,9 +22,6 @@ class InventorySources:
     quality: dict
     last_quality: dict
 
-    def item_ids(self):
-        return {row.id for row in (*self.sections.values(), *self.baselines.values())}
-
 def inventory_sources(rows):
     # 先按时间降序选来源；只在入选的分区及 1/7 日基线中读取饰品。
     api_rows = []

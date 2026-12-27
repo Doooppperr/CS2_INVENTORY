@@ -44,7 +44,7 @@ from .entitlements import (
 )
 from .inventory_access import inventory_revision, latest_subscription_time
 from .inventory_comparison import compare_scans, historical_snapshot, with_timeline
-from .inventory_metrics import section_totals
+from .inventory_metrics import stored_totals
 from .inventory_views import (
     business_payload,
     complete_snapshot,
@@ -445,7 +445,7 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
         revision = inventory_revision(target.id, user)
         history = snapshot_query_for_user(user, target.id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
         latest = complete_snapshot([row for row in history if is_api_snapshot(row)])
-        totals = section_totals([row.id for row in history])
+        totals = stored_totals(history)
         if admin_view:
             monitor = target_public(target, include_latest=False, user=user)
             monitor.update(target_names([target], user, subscriber)[target.id])

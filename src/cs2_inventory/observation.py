@@ -80,22 +80,26 @@ def scan_status_details(status, quality=None, last_error=None):
     return {"scan_label": label, "scan_detail": detail}
 
 
-def snapshot_quality(snapshot):
-    """读取已保存的校验证据；旧快照只诊断，不事后升级为完整。"""
+def snapshot_metadata(snapshot):
+    """从同一份不可变快照读取校验证据和落库时的分区统计。"""
     import gzip
 
     try:
         payload = json.loads(gzip.decompress(snapshot.payload_gzip))
         quality = payload.get("quality")
         if isinstance(quality, dict) and "comparable" in quality:
-            return quality
+            return quality, payload.get("inventory_sections") or {}
     except (OSError, ValueError, TypeError):
         pass
     codes = error_reason_codes(json.loads(snapshot.errors_json or "[]"))
     complete = snapshot.coverage in {"ok", "complete"} and not codes
     if not complete:
         codes.append("legacy_evidence")
-    return {"comparable": complete, "reason_codes": list(dict.fromkeys(codes)), "historical": not complete}
+    return {"comparable": complete, "reason_codes": list(dict.fromkeys(codes)), "historical": not complete}, {}
+
+
+def snapshot_quality(snapshot):
+    return snapshot_metadata(snapshot)[0]
 
 
 def reliable_id(value):

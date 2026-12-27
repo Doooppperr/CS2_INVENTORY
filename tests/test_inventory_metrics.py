@@ -1,12 +1,14 @@
 """聚合读取的件数和逐件详情一致。列表与历史不为不可见的页面构造 ORM 明细。"""
+import gzip
 import json
 import unittest
+from unittest.mock import patch
 from datetime import timedelta
 
 from sqlalchemy import event
 
 from cs2_inventory.database import db
-from cs2_inventory.inventory_metrics import card_metrics, section_totals
+from cs2_inventory.inventory_metrics import card_metrics, section_totals, stored_totals
 from cs2_inventory.inventory_views import inventory_sources, inventory_view
 from cs2_inventory.models import SnapshotItem
 from cs2_inventory.services import snapshot_public
@@ -46,6 +48,23 @@ class InventoryMetricsTests(unittest.TestCase):
         self.assertEqual(snapshot_public(latest, include_items=False),
                          snapshot_public(latest, include_items=False, totals=totals))
         self.assertEqual(section_totals([latest.id], protected_only=True)[latest.id]["protected"], 23)
+
+    def test_stored_totals_include_observed_zero_and_use_one_fallback_for_legacy_rows(self):
+        old = snapshot(self.target, START - timedelta(days=1), 2, 3)
+        latest = snapshot(self.target, START, 0, 4)
+        payload = json.loads(gzip.decompress(latest.payload_gzip))
+        payload["inventory_sections"] = {"protected": {"total_items": 0}, "other": {"total_items": 4}}
+        latest.payload_gzip = gzip.compress(json.dumps(payload).encode())
+        db.session.commit()
+        with patch("cs2_inventory.inventory_metrics.section_totals", wraps=section_totals) as read:
+            totals = stored_totals([latest, old, latest])
+            read.assert_called_once_with({old.id})
+        self.assertEqual(totals, {latest.id: {"protected": 0, "other": 4}, old.id: {"protected": 2, "other": 3}})
+        client = self.client(self.user)
+        with patch("cs2_inventory.warehouse_totals.section_totals", wraps=section_totals) as read:
+            result = client.get("/api/monitors?include_protected_summary=1").get_json()
+            self.assertFalse(read.call_args.args[0])
+        self.assertEqual(result["protected_summary"], {"items": 0, "observed": 1, "accounts": 0, "total": 1})
 
     def test_no_item_instances_on_lists_and_no_item_loading_per_history_row(self):
         for offset in range(15):
