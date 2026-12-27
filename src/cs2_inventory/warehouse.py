@@ -70,13 +70,7 @@ def filter_warehouse(query, user, args, *, personal=False):
     if tag:
         query = query.filter(_marked(user.id, "tag", tag))
     mode = args.get("warehouse_filter", "")
-    # 旧版列表、排序和轻量客户端仍然只读取当前页。
-    summary, locked = None, ()
-    if args.get("include_protected_summary") == "1" or mode == "protected":
-        summary, locked = protected_summary(query, user)
-    if mode == "protected":
-        query = query.filter(SteamTarget.id.in_(locked))
-    elif mode in {"pinned", "favorite"}:
+    if mode in {"pinned", "favorite"}:
         query = query.filter(_marked(user.id, mode))
     elif mode == "attention" and entitlement_state(user) != "grace":
         if can_inventory_diagnostics(user):
@@ -87,8 +81,15 @@ def filter_warehouse(query, user, args, *, personal=False):
             query = query.filter(SteamTarget.id.in_(db.select(issues.c.target_id)))
     elif mode == "not_mine" and not personal:
         query = query.filter(SteamTarget.id.not_in(_mine(user.id)))
-    elif mode:
+    elif mode and mode != "protected":
         abort(400, description="筛选条件无效")
+    # 黄锁件数跟随搜索、标签和分类。旧链接的 protected 等同于单独打开「只看有黄锁」。
+    only_locked = mode == "protected" or args.get("protected_only") == "1"
+    summary = None
+    if args.get("include_protected_summary") == "1" or only_locked:
+        summary, locked = protected_summary(query, user)
+        if only_locked:
+            query = query.filter(SteamTarget.id.in_(locked))
     if personal:
         order = args.get("order", "newest")
         if order == "recent_scan" and entitlement_state(user) != "grace":

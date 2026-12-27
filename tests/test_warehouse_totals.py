@@ -117,6 +117,30 @@ class WarehouseTotalsTests(unittest.TestCase):
         self.assertEqual(admin["protected_summary"]["items"], sum(per_target.values()))
         self.assertEqual(self.listing()["protected_summary"]["items"], 4)
 
+    def test_category_totals_and_only_locked_are_both_scoped_before_paging(self):
+        for index, count in enumerate((12, 3, 0)):
+            target = self.targets[index]
+            snapshot(target, self.now, count, 1)
+            if index == 0:
+                db.session.add(Subscription(target_id=target.id, user_id=self.admin.id))
+                continue
+            for kind in ("favorite", "pinned"):
+                db.session.add(WarehouseMark(user_id=self.member.id, target_id=target.id, kind=kind, label=""))
+        db.session.commit()
+        expected = dict(accounts=1, items=3, observed=2, total=2)
+        for category in ("favorite", "pinned"):
+            result = self.listing(warehouse_filter=category)
+            self.assertEqual(result["protected_summary"], expected)
+            self.assertEqual(result["total"], 2)
+            filtered = self.listing(warehouse_filter=category, protected_only=1)
+            self.assertEqual(filtered["protected_summary"], expected)
+            self.assertEqual([row["id"] for row in filtered["items"]], [self.targets[1].id])
+        attention = self.listing(warehouse_filter="attention")
+        self.assertEqual(attention["protected_summary"], dict(accounts=0, items=0, observed=0, total=0))
+        unowned = self.listing(admin=True, subscriber_id=self.member.id, warehouse_filter="not_mine")
+        self.assertEqual(unowned["protected_summary"], dict(accounts=1, items=3, observed=2, total=24))
+        self.assertEqual(self.listing(protected_only=1)["total"], self.listing(warehouse_filter="protected")["total"])
+
     def test_latest_missing_protected_uses_previous_visible_section_and_preserves_zero(self):
         for position, count in enumerate((7, 0, None)):
             target = self.targets[position]
