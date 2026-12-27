@@ -5,6 +5,7 @@ import zlib
 from collections import defaultdict
 from itertools import zip_longest
 
+import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.orm import Session
 
@@ -14,12 +15,12 @@ branch_labels = None
 depends_on = None
 
 
-def _quality(row):
+def _quality(row, *, final=True):
     try:
         quality = json.loads(gzip.decompress(row.payload_gzip))["quality"]
     except (EOFError, OSError, TypeError, KeyError, ValueError, zlib.error):
         return {}
-    return quality if isinstance(quality, dict) and quality.get("final") is True else {}
+    return quality if isinstance(quality, dict) and quality.get("final") is final else {}
 
 
 def _replayable(row, quality):
@@ -56,6 +57,79 @@ def _successors(session, first_job, first, first_quality):
             yield None
             return
         yield row, quality
+
+
+def _legacy_history():
+    """只在确有旧首扫独占记录时创建。来源编号用于追溯，快照精简不应删除归档。"""
+    from cs2_inventory.models import SteamTarget
+
+    return sa.Table(
+        "legacy_initial_asset_history", sa.MetaData(),
+        sa.Column("target_id", sa.Integer, sa.ForeignKey(SteamTarget.__table__.c.id, ondelete="CASCADE"),
+                  primary_key=True),
+        sa.Column("asset_key", sa.String(128), primary_key=True),
+        sa.Column("first_seen_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("job_id", sa.Integer, nullable=False),
+        sa.Column("snapshot_id", sa.Integer, nullable=False),
+    )
+
+
+def _move_verified(connection, source, original, destination, copy):
+    """仅在目标整行回读一致后按原行全部字段移出。降级时绝不覆盖后来的定时观测。"""
+    lookup = destination.select().filter_by(target_id=original["target_id"], asset_key=original["asset_key"])
+    existing = connection.execute(lookup).mappings().first()
+    if existing is None:
+        connection.execute(destination.insert(), copy)
+    elif existing != copy:
+        return
+    if connection.execute(lookup).mappings().one() != copy:
+        raise RuntimeError("首扫历史归档回读不一致")
+    if connection.execute(source.delete().filter_by(**original)).rowcount != 1:
+        raise RuntimeError("首扫历史归档时原记录已变化")
+
+
+def _archive_initial_history(session, link, job, first, quality):
+    from cs2_inventory.analysis.archive import unpack
+    from cs2_inventory.models import ScanJob, Snapshot, SnapshotItem, TargetAssetHistory
+    from cs2_inventory.subscription_history import _identity
+
+    known = set(unpack(link.report).get("identities", ()))
+    if not known or not _replayable(first, quality):
+        return
+    start = job.started_at or job.created_at
+    overlaps = session.query(ScanJob.id).filter(
+        ScanJob.target_id == first.target_id, ScanJob.id != job.id,
+        sa.func.coalesce(ScanJob.started_at, ScanJob.created_at) <= job.finished_at,
+        sa.or_(ScanJob.finished_at.is_(None), ScanJob.finished_at >= start),
+    )
+    if overlaps.first():
+        return
+    owned = [first.id]
+    for row in session.query(Snapshot).filter(
+        Snapshot.target_id == first.target_id, Snapshot.id != first.id,
+        Snapshot.scanned_at.between(start, job.finished_at),
+    ):
+        if row.scheduled_slot or str(_quality(row, final=False).get("scan_round")) != str(job.id):
+            return
+        owned.append(row.id)
+    # 早于终稿的首次观测可能来自本次任务的进度。终稿逐件时间必须与共享历史完全一致。
+    other = (sa.select(SnapshotItem.asset_key).join(Snapshot, Snapshot.id == SnapshotItem.snapshot_id)
+             .where(Snapshot.target_id == first.target_id, Snapshot.id.not_in(owned)).correlate(None))
+    history = TargetAssetHistory.__table__
+    h = history.c
+    rows = session.execute(history.select().join(
+        SnapshotItem, sa.and_(SnapshotItem.snapshot_id == first.id, SnapshotItem.asset_key == h.asset_key,
+                              SnapshotItem.first_seen_at == h.first_seen_at),
+    ).where(h.target_id == first.target_id, h.first_seen_at.between(start, first.scanned_at),
+            h.last_seen_at == first.scanned_at, h.asset_key.not_in(other))).mappings()
+    confirmed = [dict(row) for row in rows if _identity(first.target_id, row["asset_key"]) in known]
+    if confirmed:
+        connection = session.connection()
+        archive = _legacy_history()
+        archive.create(connection, checkfirst=True)
+        for row in confirmed:
+            _move_verified(connection, history, row, archive, dict(row, job_id=job.id, snapshot_id=first.id))
 
 
 def _backfill(connection):
@@ -101,6 +175,7 @@ def _backfill(connection):
                 if str(quality.get("scan_round")) == str(job.id):
                     record_subscription_scan(session, row, quality)
                     if link.snapshot_id:
+                        _archive_initial_history(session, link, job, row, quality)
                         restore_subscription_rounds(session, link, _successors(session, job, row, quality))
                     break
         session.commit()
@@ -115,4 +190,14 @@ def upgrade():
 
 
 def downgrade():
+    from cs2_inventory.models import TargetAssetHistory
+
+    connection = op.get_bind()
+    archive = _legacy_history()
+    if sa.inspect(connection).has_table(archive.name):
+        history = TargetAssetHistory.__table__
+        for row in connection.execute(archive.select()).mappings().all():
+            _move_verified(connection, archive, row, history, {key: row[key] for key in history.c.keys()})
+        if not connection.execute(archive.select().limit(1)).first():
+            archive.drop(connection)
     op.drop_table("subscription_scans")
