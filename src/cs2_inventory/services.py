@@ -91,7 +91,7 @@ def latest_snapshot(target_id: int) -> Snapshot | None:
     )
 
 
-def snapshot_public(snapshot: Snapshot, *, include_items: bool = True) -> dict:
+def snapshot_public(snapshot: Snapshot, *, include_items: bool = True, totals=None) -> dict:
     quality = snapshot_quality(snapshot)
     quality["messages"] = quality_messages(quality.get("reason_codes", []))
     data = {
@@ -137,7 +137,7 @@ def snapshot_public(snapshot: Snapshot, *, include_items: bool = True) -> dict:
         ]
     if quality.get("source_policy") in {"api_only_v1", "api_preferred_v2"}:
         from .inventory_views import inventory_view
-        view = inventory_view(snapshot.target_id, None, rows=[snapshot], include_items=include_items)
+        view = inventory_view(snapshot.target_id, None, rows=[snapshot], include_items=include_items, totals=totals)
         data["inventory_sections"] = view["inventory_sections"]
         data["sections_same_complete_round"] = view["sections_same_complete_round"]
         if not quality.get("comparable"):
@@ -160,7 +160,7 @@ def target_public(target: SteamTarget, *, include_latest: bool = True, user=None
     return target_card_fields(target, snapshot, len(target.subscriptions))
 
 
-def target_card_fields(target, snapshot, subscriber_count, *, include_latest=True):
+def target_card_fields(target, snapshot, subscriber_count, *, include_latest=True, totals=None):
     return {
         "id": target.id,
         "updating": target.scan_status in {"queued", "running", "scanning"},
@@ -172,7 +172,7 @@ def target_card_fields(target, snapshot, subscriber_count, *, include_latest=Tru
         "last_scan_at": beijing_iso(target.last_scan_at),
         "last_success_at": beijing_iso(target.last_success_at),
         "last_error": target.last_error,
-        "latest": snapshot_public(snapshot, include_items=False) if include_latest and snapshot else None,
+        "latest": snapshot_public(snapshot, include_items=False, totals=totals) if include_latest and snapshot else None,
         "subscriber_count": subscriber_count,
     }
 
@@ -181,11 +181,11 @@ def target_cards(targets, user, counts, *, include_latest=True):
     """Build inventory and scan state for the viewer, regardless of the selected subscriber."""
     from .inventory_cards import card_inventories
 
-    inventories = card_inventories(targets, user)
+    inventories, totals = card_inventories(targets, user)
     cards = []
     for target in targets:
         snapshot, fields = inventories[target.id]
-        card = target_card_fields(target, snapshot, counts[target.id], include_latest=include_latest)
+        card = target_card_fields(target, snapshot, counts[target.id], include_latest=include_latest, totals=totals)
         card.update(fields)
         cards.append(card)
     return cards

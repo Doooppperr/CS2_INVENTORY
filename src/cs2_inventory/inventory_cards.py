@@ -7,13 +7,14 @@ from datetime import date, datetime, timedelta
 
 from flask import current_app
 from sqlalchemy import func
-from sqlalchemy.orm import load_only, selectinload, undefer
+from sqlalchemy.orm import undefer
 
 from .auth import can_inventory_diagnostics
 from .database import db
 from .entitlements import entitlement_state
 from .extra_scans import AdminScanRun
 from .inventory_access import initial_jobs, visible_scan_issues, visible_snapshots
+from .inventory_metrics import card_metrics
 from .inventory_timeline import _extra_snapshot, complete_extra_runs
 from .inventory_views import inventory_sources, inventory_view
 from .localization import localization_map
@@ -105,14 +106,6 @@ def card_sources(ids, user):
     latest = {key: rows[0] if rows else None for key, rows in histories.items()}
     if can_inventory_diagnostics(user):
         _merge_extras(histories, plans, latest)
-    item_ids = set()
-    for key, plan in plans.items():
-        item_ids.update(i for i in plan.item_ids() if isinstance(i, int))
-        row = latest[key]
-        if isinstance(row, Snapshot) and row.id in plan.quality:
-            item_ids.add(row.id)
-    if item_ids:
-        Snapshot.query.options(load_only(Snapshot.id), selectinload(Snapshot.items)).filter(Snapshot.id.in_(item_ids)).all()
     return plans, latest
 
 
@@ -148,9 +141,10 @@ def _public_state(snapshot, view, issue):
 
 def card_inventories(targets, user):
     if not targets:
-        return {}
+        return {}, {}
     ids = [target.id for target in targets]
     plans, latest = card_sources(ids, user)
+    totals, growth = card_metrics(plans, latest)
     diagnostics = can_inventory_diagnostics(user)
     jobs = {}
     initial = {}
@@ -180,7 +174,7 @@ def card_inventories(targets, user):
     for target in targets:
         key = target.id
         snapshot, plan, job = latest[key], plans[key], jobs.get(key)
-        view = inventory_view(key, None, include_items=False, sources=plan)
+        view = inventory_view(key, None, include_items=False, sources=plan, totals=totals, growth=growth[key])
         if not diagnostics:
             _public_state(snapshot, view, job)
         else:
@@ -200,4 +194,4 @@ def card_inventories(targets, user):
               and (not job or not job.finished_at or as_utc(first.finished_at) >= as_utc(job.finished_at))):
             view["initial_scan_status"] = first.status
         result[key] = snapshot, view
-    return result
+    return result, totals

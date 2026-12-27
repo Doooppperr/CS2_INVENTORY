@@ -147,7 +147,7 @@ def section_snapshot_ids(rows):
     return set(selected.values())
 
 
-def inventory_view(target_id, user, *, rows=None, include_items=True, sources=None):
+def inventory_view(target_id, user, *, rows=None, include_items=True, sources=None, totals=None, growth=None):
     if sources is None:
         if rows is None:
             rows = snapshot_query_for_user(user, target_id).order_by(Snapshot.scanned_at.desc(), Snapshot.id.desc()).all()
@@ -161,6 +161,10 @@ def inventory_view(target_id, user, *, rows=None, include_items=True, sources=No
             sections[section] = {"items": [], "total_items": None, "updated_at": None}
             continue
         context = sources.quality[row.id]["api_contexts"][section]
+        if not include_items and totals is not None and row.id in totals:
+            sections[section] = {"total_items": totals[row.id][section],
+                                 "updated_at": context["scanned_at"], "items": []}
+            continue
         counts = Counter()
         for item in row.items:
             if section not in row_evidence(item).get("api_contexts", []):
@@ -172,7 +176,7 @@ def inventory_view(target_id, user, *, rows=None, include_items=True, sources=No
             "items": [{"name": name, "count": count, "is_trade_protected": protected}
                       for (name, protected), count in sorted(counts.items())] if include_items else []}
     result = {"inventory_sections": sections,
-              "protected_additions": protected_additions(sources),
+              "protected_additions": growth if growth is not None else protected_additions(sources),
               "last_complete_snapshot_at": beijing_iso(full.scanned_at) if full else None,
               "last_complete_snapshot_id": full.id if full else None,
               "total_items": full.total_items if full else None,

@@ -4,7 +4,7 @@ from __future__ import annotations
 import zlib
 from datetime import datetime
 
-from sqlalchemy import case, func
+from sqlalchemy import func
 from sqlalchemy.orm import undefer
 
 from .api_inventory import API_POLICIES
@@ -13,9 +13,10 @@ from .database import db
 from .entitlements import entitlement_state
 from .extra_scans import AdminScanRun
 from .inventory_access import visible_snapshots
+from .inventory_metrics import section_totals
 from .inventory_timeline import _extra_items, complete_extra_runs
 from .inventory_views import displayable
-from .models import Snapshot, SnapshotItem, SteamTarget
+from .models import Snapshot, SteamTarget
 from .observation import row_evidence, snapshot_quality
 from .scheduling import as_utc
 
@@ -54,17 +55,8 @@ def _regular_sections(scope, user):
 
 def _section_counts(sections):
     # 仅对选定的分区按件数求和。与详情使用同一份逐件来源，不能把普通区缺失算成零黄锁。
-    if not sections:
-        return {}
-    evidence = SnapshotItem.evidence_json
-    valid = case((func.json_valid(evidence), evidence), else_="{}")
-    contexts = func.json_each(valid, "$.api_contexts").table_valued("value")
-    protected = db.select(contexts.c.value).where(contexts.c.value == "protected").correlate(SnapshotItem)
-    ids = [value[0] for value in sections.values()]
-    amounts = dict(db.session.query(SnapshotItem.snapshot_id, func.sum(SnapshotItem.amount)).filter(
-        SnapshotItem.snapshot_id.in_(ids), protected.exists(),
-    ).group_by(SnapshotItem.snapshot_id).all())
-    return {key: amounts.get(row_id, 0) for key, (row_id, _) in sections.items()}
+    totals = section_totals([row_id for row_id, _ in sections.values()], protected_only=True)
+    return {key: totals[row_id]["protected"] for key, (row_id, _) in sections.items()}
 
 
 def _apply_extra_counts(targets, sections, complete, counts):

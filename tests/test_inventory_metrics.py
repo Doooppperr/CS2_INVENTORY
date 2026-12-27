@@ -1,0 +1,73 @@
+"""聚合读取的件数和逐件详情一致。列表与历史不为不可见的页面构造 ORM 明细。"""
+import json
+import unittest
+from datetime import timedelta
+
+from sqlalchemy import event
+
+from cs2_inventory.database import db
+from cs2_inventory.inventory_metrics import card_metrics, section_totals
+from cs2_inventory.inventory_views import inventory_sources, inventory_view
+from cs2_inventory.models import SnapshotItem
+from cs2_inventory.services import snapshot_public
+from tests import test_api_inventory as fixtures
+from tests.test_admin_scans import START
+from tests.test_admin_target_cards import snapshot
+
+
+class InventoryMetricsTests(unittest.TestCase):
+    setUp = fixtures.ApiInventoryTests.setUp
+    tearDown = fixtures.ApiInventoryTests.tearDown
+    client = fixtures.ApiInventoryTests.client
+
+    def test_amounts_repeated_contexts_transfers_and_old_keys_match_the_detail_view(self):
+        old = START - timedelta(days=1)
+        previous = snapshot(self.target, old, 2, 3)
+        latest = snapshot(self.target, START, 5, 4)
+        current = next(row for row in latest.items if row.is_trade_protected)
+        current.evidence_json = json.dumps({"api_contexts": ["other", "protected", "protected"]})
+        for key, value, first_seen, info in (
+            ("returning", 9, old, '{"api_contexts":["protected"]}'),
+            ("synthetic:1", 5, START, '{"api_contexts":["protected"]}'),
+            ("not-evidenced", 2, START, "invalid"),
+            ("new", 4, START, '{"api_contexts":["protected"]}'),
+        ):
+            latest.items.append(SnapshotItem(name="测试", asset_key=key, amount=value, first_seen_at=first_seen,
+                                             is_trade_protected=True, evidence_json=info))
+        db.session.commit()
+        plan = inventory_sources([latest, previous])
+        totals, growth = card_metrics({self.target.id: plan}, {self.target.id: latest})
+        self.assertEqual(totals[latest.id], {"protected": 23, "other": 4})
+        self.assertEqual(growth[self.target.id], {"7": None, "1": 7})
+        detailed = inventory_view(self.target.id, self.user, sources=plan, include_items=False)
+        measured = inventory_view(self.target.id, self.user, sources=plan, include_items=False,
+                                  totals=totals, growth=growth[self.target.id])
+        self.assertEqual(measured, detailed)
+        self.assertEqual(snapshot_public(latest, include_items=False),
+                         snapshot_public(latest, include_items=False, totals=totals))
+        self.assertEqual(section_totals([latest.id], protected_only=True)[latest.id]["protected"], 23)
+
+    def test_no_item_instances_on_lists_and_no_item_loading_per_history_row(self):
+        for offset in range(15):
+            snapshot(self.target, START - timedelta(days=offset), 17-offset, 3)
+        db.session.commit()
+        client, tid = self.client(self.user), self.target.id
+        db.session.remove()
+        loaded = []
+
+        def record(item, _ctx):
+            loaded.append(item.snapshot_id)
+
+        event.listen(SnapshotItem, "load", record)
+        try:
+            listing = client.get("/api/monitors?include_protected_summary=1").get_json()
+            self.assertEqual(listing["items"][0]["protected_additions"], {"1": 1, "7": 7})
+            self.assertEqual(listing["protected_summary"]["items"], 17)
+            self.assertEqual(loaded, [])
+            detail = client.get(f"/api/monitors/{tid}").get_json()
+            self.assertEqual(len(detail["history"]), 15)
+            self.assertEqual([r["inventory_sections"]["protected"]["total_items"] for r in detail["history"]],
+                             list(range(17, 2, -1)))
+            self.assertLessEqual(len(set(loaded)), 4)
+        finally:
+            event.remove(SnapshotItem, "load", record)
