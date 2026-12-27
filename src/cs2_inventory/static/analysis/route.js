@@ -77,6 +77,18 @@ export function href(state) {
   return location.pathname + '?' + query.toString();
 }
 
+export function toFeed(state, row) {
+  const query = scopeParams();
+  query.set('a_view', 'protected');
+  if (state.target) {
+    query.set('group', 'accounts');
+    query.set('focus_account', state.target);
+  } else {
+    query.set('focus_item', row.name);
+  }
+  return location.pathname + '?' + query;
+}
+
 export function toItem(state, key) {
   return href({...defaults('item'), key, date: state.date, tag: state.tag,
     days: state.view === 'item' ? state.days : 90});

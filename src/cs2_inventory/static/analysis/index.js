@@ -1,13 +1,11 @@
 import {beijingDay, defaults, fromUrl, get, href, range, requestFor} from './route.js';
-import {controls, empty, failure, fmt, icon} from './components.js';
+import {controls, empty, failure, fmt, icon, noWarehouses} from './components.js';
 import {matrix, holdings, warehouses} from './lists.js';
 import {item, warehouse} from './profiles.js';
 import {calendar} from './calendar.js';
 import {attachSearch, suggestions} from './search.js';
 import {createDialogs} from './dialogs.js';
 import {attachColumns, followInventory, restorePosition, savePosition} from './reading.js';
-
-await window.analysisReady;
 
 const root = document.getElementById('inventoryAnalysis');
 const tools = root.querySelector('#analysisTools');
@@ -35,6 +33,9 @@ function syncTabs() {
     else tab.removeAttribute('aria-current');
   }
   const active = tabs.find(tab => tab.getAttribute('aria-current') === 'page');
+  const title = active?.getAttribute('aria-label') || (state.view === 'warehouse' ? '仓库分析' : '饰品分析');
+  document.title = title + ' · 0CD';
+  root.querySelector('#workspaceTitle').textContent = title;
   if (active) active.parentElement.scrollLeft = Math.max(0, active.offsetLeft - active.parentElement.clientWidth / 2);
   // 列表和档案在同一文档里切换，顶部范围链接需要与当前分析视图同步。
   if (window.MonitorScope) {
@@ -55,7 +56,7 @@ function syncTags() {
   select.hidden = !tags.length;
 }
 
-function renderTools() {
+function renderTools(lookup) {
   cleanupSearch?.();
   tools.innerHTML = controls(state);
   if (history.state?.analysisParent && (state.target || state.key)) {
@@ -69,7 +70,7 @@ function renderTools() {
   syncTags();
   cleanupSearch = attachSearch(tools, state, q => {
     if (state.q !== q) change({q}, {replace: true, keepInput: true});
-  });
+  }, lookup);
 }
 
 async function load(options = {}) {
@@ -80,7 +81,7 @@ async function load(options = {}) {
   state = fromUrl();
   data = null;
   syncTabs();
-  if (!options.keepInput) renderTools();
+  if (!options.keepInput) renderTools(options.position?.lookup);
   const discovery = state.view === 'item' && !state.key;
   const [endpoint, params] = discovery
     ? ['holdings', {...range(state), sort: 'locked', locked_only: 1, per_page: 10}]
@@ -97,10 +98,18 @@ async function load(options = {}) {
     }
     data = payload;
     const render = discovery ? suggestions : renderers[endpoint];
-    content.innerHTML = render(data, state);
-    notice.textContent = data.total == null ? '读取完成' : `共 ${fmt(data.total)} 条记录`;
-    if (options.position) restorePosition(content, data, options.position);
+    if (data.target_count === 0) content.innerHTML = noWarehouses(data, state);
+    else if (endpoint === 'holdings' && data.holding_warehouses === 0 && !data.rows.length) {
+      content.innerHTML = empty('截至所选日期暂无扫描记录');
+    } else content.innerHTML = render(data, state);
+    notice.textContent = content.querySelector(':scope > .an-state')?.textContent ||
+      (data.total == null ? '读取完成' : `共 ${fmt(data.total)} 条记录`);
     attachColumns(content, active.signal);
+    const origin = options.position && restorePosition(content, data, options.position);
+    if (options.position?.dialog && origin?.matches('[aria-haspopup="dialog"]:enabled')) {
+      dialogOrigin = origin;
+      dialogs.show(state, data, origin, options.position.dialog);
+    }
     if (options.focus) content.querySelector(options.focus)?.focus({preventScroll: true});
   } catch (error) {
     if (active.signal.aborted) return;
@@ -114,8 +123,13 @@ async function load(options = {}) {
 function visit(url, options = {}) {
   if (options.replace) history.replaceState({...history.state, analysisPosition: null}, '', url);
   else {
-    savePosition(content, options.origin);
+    savePosition(content, options.origin, options.dialog);
     const next = options.drilldown ? {analysisParent: location.pathname + location.search} : {};
+    // 浏览器后退仍可逐次撤销日期调整。档案内的“返回”则直接回到打开它的明细。
+    if (options.inProfile && history.state?.analysisParent) {
+      next.analysisParent = history.state.analysisParent;
+      next.analysisSteps = (history.state.analysisSteps || 1) + 1;
+    }
     history.pushState(next, '', url);
   }
   if (options.resetScroll && root.getBoundingClientRect().top < 0) {
@@ -125,7 +139,7 @@ function visit(url, options = {}) {
 }
 
 function change(fields, options = {}) {
-  visit(href({...state, page: 1, ...fields}), options);
+  visit(href({...state, page: 1, ...fields}), {inProfile: Boolean(state.target || state.key), ...options});
 }
 
 tools.addEventListener('change', event => {
@@ -148,13 +162,14 @@ root.addEventListener('click', event => {
   if (link) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
         event.shiftKey || event.altKey || link.target === '_blank') return;
-    if ('readingBack' in link.dataset && history.length > 1) {
+    const steps = history.state?.analysisSteps || 1;
+    if ('readingBack' in link.dataset && history.length > steps) {
       event.preventDefault();
-      history.back();
+      history.go(-steps);
       return;
     }
-    if (link.dataset.analysisView === 'daily') {
-      savePosition(content);
+    if (link.dataset.analysisView === 'daily' || link.hasAttribute('data-feed-link')) {
+      savePosition(content, link);
       return;
     }
     if (link.classList.contains('an-open-inventory')) {
@@ -166,17 +181,18 @@ root.addEventListener('click', event => {
     if (!link.matches('[data-analysis-view], [data-route]')) return;
     event.preventDefault();
     const query = new URL(link.href).searchParams;
+    const fromDialog = link.closest('dialog');
     visit(link.href, {
       resetScroll: true,
       drilldown: query.has('a_target') || query.has('a_key'),
-      origin: link.closest('dialog') ? dialogOrigin : link
+      origin: fromDialog ? dialogOrigin : link,
+      dialog: fromDialog ? dialogs.position(link) : undefined
     });
     return;
   }
   const button = event.target.closest('button:not(:disabled)');
   if (!button || button.closest('dialog')) return;
   const action = button.dataset;
-  if (button.hasAttribute('aria-haspopup')) dialogOrigin = button;
   if ('retry' in action) load();
   else if (action.dir && action.dir !== state.dir) {
     change({dir: action.dir, q: tools.elements.q.value.trim()});
@@ -190,10 +206,10 @@ root.addEventListener('click', event => {
     change({sort: action.sort, order}, {
       focus: `[data-sort="${CSS.escape(action.sort)}"]`, position: {y: scrollY, left, top: 0}
     });
-  } else if (action.detail) dialogs.drill(state, action.detail, action.item, action.day);
-  else if (action.calendarDay) dialogs.showDay(state, data, action.calendarDay);
-  else if ('allHoldings' in action) dialogs.showHoldings(state, data);
-  else if (action.month) {
+  } else if (button.getAttribute('aria-haspopup') === 'dialog') {
+    dialogOrigin = button;
+    dialogs.show(state, data, button);
+  } else if (action.month) {
     const base = content.querySelector('.an-month');
     const label = button.getAttribute('aria-label');
     base.dataset.month = action.month;

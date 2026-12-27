@@ -1,10 +1,11 @@
 {% macro icon(name) -%}
 <svg class="ui-icon" aria-hidden="true"><use href="{{ url_for('static', filename='ui/reicon.svg') }}#{{ name }}"/></svg>
 {%- endmacro %}
-<a class="workspace-brand" href="{{ url_for('dashboard_page') }}" aria-label="CS2 Inventory">0CD</a>
+<a class="workspace-brand" href="{{ url_for('application') }}" aria-label="0CD 仓库">{{ icon('lock') }}0CD</a>
 <nav class="workspace-nav" aria-label="主导航">
-  <a data-workspace="dashboard" href="{{ url_for('dashboard_page') }}">饰品分析</a>
   <a data-workspace="monitors" href="{{ url_for('application', view='monitors') }}">仓库</a>
+  <a data-workspace="protected" href="{{ url_for('dashboard_page', a_view='protected') }}">黄锁动态</a>
+  <a data-workspace="dashboard" href="{{ url_for('dashboard_page') }}">饰品分析</a>
   <a data-workspace="query" class="hidden" href="{{ url_for('application', view='query') }}">查询</a>
   <div id="systemMenu" class="flyout hidden">
     <a data-workspace="admin" href="{{ url_for('application', view='admin', section='overview') }}" aria-haspopup="true" aria-expanded="false" aria-controls="systemChoices">管理{{ icon('chevron-down') }}</a>
@@ -34,7 +35,9 @@
     <summary data-range="user"><span id="scopeName">指定用户</span>{{ icon('chevron-down') }}</summary>
     <div class="scope-list">
       <input type="search" id="scopeFilter" autocomplete="off" aria-label="查找用户" placeholder="查找用户">
+      <template id="scopeCheck">{{ icon('check') }}</template>
       <div id="scopeChoices"></div>
+      <p id="scopeNoMatches" role="status" hidden>没有匹配的用户</p>
     </div>
   </details>
 </div>

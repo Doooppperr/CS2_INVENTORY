@@ -1,20 +1,31 @@
 <section id="queryView" class="panel hidden" aria-labelledby="instantQueryHeading">
   <form id="instantQueryForm">
     <header class="instant-heading">
-      <h2 id="instantQueryHeading"><label for="adminSteamid">SteamID64 或 Steam 数字主页链接</label></h2>
+      <h2 id="instantQueryHeading"><label for="adminSteamid">SteamID64 或数字主页链接</label></h2>
+      <button id="instantClear" type="button" class="ghost" hidden>清空</button>
     </header>
-    <textarea id="adminSteamid" rows="5" spellcheck="false" autocomplete="off" autocapitalize="none" aria-describedby="instantHelp instantProblems" aria-keyshortcuts="Control+Enter Meta+Enter" placeholder="76561198000000000 收藏账号"></textarea>
-    <p class="meta" id="instantHelp">每行一个账号，可附备注。每批最多 20 个账号。</p>
+    <textarea id="adminSteamid" rows="4" spellcheck="false" autocomplete="off" autocapitalize="none"
+      aria-describedby="instantProblems queryEstimate" aria-keyshortcuts="Control+Enter Meta+Enter"
+      placeholder="76561198000000000 主仓&#10;76561198000000001 副仓"></textarea>
     <div id="instantProblems" class="instant-problems" role="status" hidden></div>
-    <p id="queryEstimate" class="meta" aria-live="polite"></p>
-    <details id="instantPreview" hidden><summary id="instantPreviewLabel">核对目标</summary><ol id="instantPreviewList"></ol></details>
     <div class="instant-submit">
+      <div>
+        <p id="queryEstimate" class="meta" aria-live="polite"></p>
+        <details id="instantPreview" hidden>
+          <summary id="instantPreviewLabel">预览</summary>
+          <ol id="instantPreviewList"></ol>
+        </details>
+      </div>
       <button id="adminQuery" disabled type="submit" title="Ctrl / ⌘ + Enter">开始查询</button>
     </div>
-    <p id="instantStatus" role="status"></p>
   </form>
+  <button id="instantEdit" class="ghost" aria-controls="instantQueryForm" type="button" hidden>{{ icon('edit') }}修改查询</button>
+  <p id="instantStatus" role="status"></p>
   <section id="instantResults" hidden aria-labelledby="instantResultsTitle">
-    <h3 id="instantResultsTitle" tabindex="-1">本批结果</h3>
+    <header class="instant-heading">
+      <h3 id="instantResultsTitle" tabindex="-1">本批结果</h3>
+      <button id="instantLocked" type="button" class="ghost" aria-label="只看有黄锁的账号" aria-pressed="false" aria-controls="adminQueryResult" hidden>{{ icon('lock') }}有黄锁</button>
+    </header>
     <div id="adminQueryResult"></div>
   </section>
 </section>

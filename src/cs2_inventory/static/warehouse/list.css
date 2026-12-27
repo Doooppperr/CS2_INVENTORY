@@ -4,11 +4,48 @@
   min-width:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none;
 }
 #adminView:has(#adminTargetsPage:not(.hidden)) .admin-layout {display:block; min-width:0}
+.warehouse-summary,
+.warehouse-totals, .warehouse-title, .warehouse-summary button,
+#firstScanUpdates:not(:empty) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px;
+}
+.warehouse-summary {margin:0 0 32px; gap:12px}
+.warehouse-totals {margin-right:auto; min-width:0; color:var(--muted); gap:8px 24px}
+.warehouse-summary .warehouse-title {font:600 18px/1.5 var(--ui-font); margin:0; gap:4px; color:var(--text)}
+.warehouse-title .ui-icon, .warehouse-title b {color:var(--accent)}
+.warehouse-title b {font-weight:600; margin-left:8px}
+#monitorLockedLink {display:inline-flex; gap:4px; align-items:center; color:inherit; text-decoration:none}
+#monitorLockedLink:not([href]) .ui-icon {display:none}
+#monitorLockedLink[href] {min-height:44px}
+#monitorLockedLink[href]:is(:hover,:focus-visible) {color:var(--accent)}
+.warehouse-summary button,
+#firstScanUpdates button {
+  margin:0; padding:8px 16px; min-height:44px; border:none; box-shadow:none;
+  border-radius:12px; background:var(--input); color:var(--text); gap:4px;
+  font:500 14px/1.5 var(--ui-font); transform:none; cursor:pointer;
+}
+.warehouse-summary .warehouse-only[aria-pressed=false] .ui-icon {display:none}
+.warehouse-summary .warehouse-only[aria-pressed=true] {color:var(--accent); background:var(--accent-wash)}
+.warehouse-summary button:is(:hover,:focus-visible) {filter:brightness(.94)}
+.warehouse-summary #warehouseAdd {background:var(--text); color:var(--bg)}
+.warehouse-summary #warehouseAdd:disabled {cursor:not-allowed; opacity:.5}
+#firstScanUpdates:not(:empty) {margin:0 0 20px; gap:8px; flex-wrap:nowrap}
+#firstScanUpdates a {font:500 14px/1.5 var(--ui-font); color:var(--accent); text-underline-offset:4px; overflow-wrap:anywhere}
+#firstScanUpdates button {padding:4px; min-height:32px; background:none; color:var(--muted)}
+#firstScanUpdates button:hover {color:var(--text); background:var(--hover)}
 :is(#monitorView, #adminTargetsPage) .warehouse-search,
 #monitorView #subscriptionTools {
   display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0 0 24px;
 }
 #monitorView #subscriptionTools.hidden {display:none}
+#monitorView.is-new :is(.warehouse-summary,.warehouse-search,.warehouse-info,#cancelWarehouseAdd,#monitorList,.pager),
+#monitorView #warehouseAdd[aria-expanded=true] {display:none}
+#monitorView.is-new #subscriptionTools {
+  display:flex; flex-wrap:wrap; gap:12px; max-width:696px; margin:40px auto 24px;
+}
+#monitorView.is-new #subscriptionTools #steamid {flex:1 1 320px}
+#monitorView.is-new #message {text-align:center}
+#app:has(#monitorView.is-new:not(.hidden)) #entitlementPanel {max-width:696px; margin-inline:auto}
 :is(#monitorView, #adminTargetsPage) .warehouse-search :is(input, select, button),
 #monitorView #subscriptionTools :is(input,button),
 #adminTargetsPage :is(.warehouse-bulk,.warehouse-info,.pager) button,
@@ -17,8 +54,19 @@ dialog.warehouse-dialog :is(input:not([type=checkbox]), select, button) {
   border:0; border-radius:12px; box-shadow:none; transform:none; min-width:0; max-width:100%;
   font:400 14px/1.5 var(--ui-font); color:var(--text); background:var(--input);
 }
-:is(#monitorView,#adminTargetsPage) .warehouse-search input,
+:is(#monitorView,#adminTargetsPage) .warehouse-query {
+  flex:1 1 264px; margin:0; min-width:0; position:relative; display:flex; align-items:center; color:var(--muted);
+}
+.warehouse-query .ui-icon {position:absolute; left:12px; z-index:1}
+.warehouse-filters {display:contents}
+.warehouse-search .warehouse-filter-toggle {display:none}
+:is(#monitorView,#adminTargetsPage) .warehouse-query input[type=search] {
+  width:100%; min-width:0; max-width:none; padding:8px 16px 8px 44px; flex:auto;
+}
 #monitorView #subscriptionTools input {flex:1 1 240px; min-width:0; width:auto; max-width:none}
+:is(#monitorView,#adminTargetsPage) .warehouse-search select:focus,
+:is(#monitorView,#adminTargetsPage) .warehouse-search input:focus {outline:2px solid var(--focus); outline-offset:4px}
+#monitorRetry {color:var(--text); background:none; padding:0; min-height:32px; border:0; text-decoration:underline}
 :is(#monitorView,#adminTargetsPage) .warehouse-search select {flex:0 1 auto; width:auto; max-width:216px}
 :is(#monitorView,#adminTargetsPage) .warehouse-search button:not(.ghost),
 #monitorView #subscriptionTools button:not(.ghost),
@@ -31,23 +79,48 @@ dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--te
 }
 .warehouse-info #adminTargetStatus {margin:0}
 .warehouse-info :is(strong,b) {font-weight:500; color:var(--text)}
-.warehouse-bulk {display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px}
+.warehouse-bulk {
+  display:flex; padding:12px 0; align-items:center; flex-wrap:wrap; gap:12px;
+  position:sticky; bottom:0; z-index:3; background:var(--bg);
+}
+.warehouse-list:has(~ .warehouse-bulk:not([hidden])) .warehouse-row :is(a,button,input,summary) {
+  scroll-margin-bottom:80px;
+}
 :is(#monitorList,#adminTargets).warehouse-list {display:block; min-width:0; container-type:inline-size}
 .warehouse-list {
-  --warehouse-grid:24px minmax(172px,2fr) repeat(2,minmax(104px,1fr)) repeat(2,minmax(68px,.72fr)) 88px;
+  --warehouse-grid:24px minmax(188px,2fr) repeat(2,minmax(112px,1fr)) repeat(2,minmax(100px,.84fr)) 84px;
 }
 .warehouse-list.has-plans {
-  --warehouse-grid:24px minmax(172px,2fr) repeat(2,minmax(104px,1fr)) repeat(2,minmax(68px,.72fr)) minmax(132px,1.2fr) 88px;
+  --warehouse-grid:24px minmax(188px,2fr) repeat(2,minmax(112px,1fr)) repeat(2,minmax(100px,.84fr)) minmax(164px,1fr) 84px;
 }
 .warehouse-columns {display:grid; grid-template-columns:var(--warehouse-grid); gap:4px 16px; align-items:start}
 .warehouse-head {align-items:center; padding:12px 0; color:var(--muted); font-size:14px}
-.warehouse-head .warehouse-locked {display:flex; gap:4px; align-items:center}
+.warehouse-head .warehouse-locked {display:flex; gap:4px; align-items:center; color:var(--accent)}
+.warehouse-head span {white-space:nowrap}
+/* 仅在单行主导航和横向列均有足够空间时固定表头。 */
+@media (min-width:1041px) and (min-height:561px) {
+  @container (min-width:844px) {
+    .warehouse-head {position:sticky; top:88px; z-index:2; background:var(--bg)}
+    .warehouse-row :is(a,button,input,summary) {scroll-margin-top:48px}
+  }
+}
+.warehouse-row .target-steamid {display:flex; flex-wrap:wrap; gap:4px 12px}
+.warehouse-row .target-steamid span {min-width:0; overflow-wrap:anywhere}
+.warehouse-row .warehouse-count {text-decoration:none; border:0; padding:0; margin:0; min-height:44px}
+.warehouse-row .warehouse-count:is(:hover,:focus-visible) strong {text-decoration:underline; text-underline-offset:4px}
+.warehouse-row-meta .card-round {font-size:14px; color:var(--accent); text-underline-offset:4px; text-decoration:none}
+.warehouse-row-meta .card-round:hover {text-decoration:underline}
+.warehouse-row .target-identity .target-steamid {margin:0}
 .warehouse-row {
-  margin:0; padding:24px 0; border:0; border-top:1px solid var(--row-border); overflow-wrap:anywhere;
+  margin:0; padding:24px 0; border:0; overflow-wrap:anywhere;
   text-align:start; font:400 14px/1.5 var(--ui-font); color:var(--text);
 }
 .warehouse-row > * {min-width:0}
-.warehouse-row.is-selected {background:var(--panel2)}
+.warehouse-row.is-selected {background:var(--panel2); border-radius:12px}
+.warehouse-row:has(+.warehouse-row) {border-bottom:1px solid var(--row-border)}
+.warehouse-row .warehouse-secondary {display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 16px; opacity:0}
+.warehouse-row:is(:hover,:focus-within,.is-selected) .warehouse-secondary {opacity:1}
+.warehouse-head input[type=checkbox], .warehouse-row>input[type=checkbox] {accent-color:var(--accent)}
 .warehouse-columns input[type=checkbox], .warehouse-dialog input[type=checkbox] {
   display:inline-block; box-sizing:border-box; min-height:0; padding:0; width:16px; height:16px;
   margin:4px; cursor:pointer; accent-color:var(--accent); align-self:start;
@@ -55,6 +128,8 @@ dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--te
 .warehouse-row .target-identity {display:block}
 .warehouse-row h4 {margin:0 0 4px; display:flex; align-items:start; gap:4px; min-width:0}
 .warehouse-row h4 .ui-icon {color:var(--accent)}
+.warehouse-row h4:has([data-initial-status]) {align-items:center; flex-wrap:wrap; gap:4px 12px}
+.warehouse-row [data-initial-status] {font:500 14px/1.5 var(--ui-font); color:var(--accent)}
 :is(#adminTargets,#monitorList) .warehouse-row h4 a {
   display:inline; min-width:0; min-height:0; padding:0; border:0; text-decoration:none; text-align:start;
   color:var(--text); font:500 16px/1.5 var(--ui-font); background:none; overflow-wrap:anywhere;
@@ -80,7 +155,7 @@ dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--te
 .warehouse-count strong, :is(#monitorList,#adminTargets) .warehouse-row .growth-window b {
   color:var(--text); font:500 16px/1.5 var(--ui-font);
 }
-.warehouse-count.warehouse-locked strong {color:var(--accent)}
+.warehouse-count.warehouse-locked.has-locked strong {color:var(--accent)}
 :is(#monitorList,#adminTargets) .warehouse-row :is(.warehouse-tools button, .growth-window, .warehouse-schedule button) {
   margin:0; padding:0; border:0; border-radius:8px; box-shadow:none; font:500 14px/1.5 var(--ui-font);
   color:var(--text); text-align:start; cursor:pointer; min-height:24px; background:none;
@@ -93,10 +168,21 @@ dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--te
 }
 :is(#monitorList,#adminTargets) .warehouse-tools button:hover {color:var(--text); background:var(--hover)}
 @media(hover:hover) and (pointer:fine) {
-  .warehouse-row .warehouse-tools {opacity:0; transition:opacity .12s ease}
-  .warehouse-row:is(:hover,:focus-within,.is-selected) .warehouse-tools {opacity:1}
+  .warehouse-row .warehouse-tools, .warehouse-row>input[type=checkbox] {opacity:0; transition:opacity .12s ease}
+  .warehouse-row:is(:hover,:focus-within,.is-selected) :is(.warehouse-tools,input[type=checkbox]),
+  .warehouse-list:has(.is-selected) .warehouse-row>input[type=checkbox],
+  .warehouse-list:has(.warehouse-head:hover) .warehouse-row>input[type=checkbox] {opacity:1}
+  @container (min-width:844px) {
+    .warehouse-schedule [data-default] + [data-action=results] {order:-1}
+    .warehouse-row:not(:hover,:focus-within,.is-selected) .warehouse-schedule [data-default] {opacity:0}
+  }
 }
-.warehouse-schedule {display:grid; gap:4px; color:var(--muted); justify-content:start}
+.warehouse-schedule {display:grid; gap:4px; color:var(--muted); place-content:start}
+.warehouse-schedule [data-next]:empty {display:none}
+/* 加扫记录晚于仓库返回，预留两行操作位置，避免返回时整列下移。 */
+@container (min-width:844px) {
+  .warehouse-schedule {min-height:52px}
+}
 :is(#monitorList,#adminTargets) .warehouse-schedule [data-action=results] {color:var(--muted); font-weight:400}
 :is(#monitorList,#adminTargets) .warehouse-schedule button:hover {color:var(--accent); text-decoration:underline}
 .warehouse-row .target-growth-detail {grid-column:2/-1; padding:16px 0 0; border:0; font-size:14px}
@@ -110,8 +196,8 @@ dialog.warehouse-dialog button:not(.ghost) {color:var(--bg); background:var(--te
 .warehouse-row .target-growth-detail button {margin:8px 0}
 #adminTargetsPage .pager, #monitorView .pager {display:flex; align-items:center; justify-content:center; gap:16px; margin-top:24px}
 #adminTargetScope {display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px}
-#adminTargetScope .scope-chip {display:inline-flex; gap:12px; align-items:center; font-size:14px; overflow-wrap:anywhere}
-#adminTargetScope .scope-chip a {color:var(--accent); padding:8px 0; font-weight:500}
+#adminTargetScope .scope-chip {display:inline-flex; min-width:0; max-width:100%; gap:12px; align-items:center; font-size:14px; overflow-wrap:anywhere}
+#adminTargetScope .scope-chip a {color:var(--accent); padding:8px 0; font-weight:500; flex-shrink:0; white-space:nowrap}
 #detailView .detail-actions:has([data-extra-history]) {display:flex; flex-wrap:wrap; align-items:center; justify-content:start; gap:8px}
 #detailView .detail-actions:has([data-extra-history]) #backDetail {margin-right:auto}
 
@@ -148,7 +234,14 @@ dialog#warehouseResults {width:min(720px,calc(100% - 32px))}
 #warehouseResultControls label {display:flex; align-items:center; gap:4px; margin:0}
 .warehouse-result-row {display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:16px; padding:8px 0; overflow-wrap:anywhere}
 .warehouse-result-row span+span {color:var(--accent)}
-@container (max-width: 936px) {
+/* 平板横屏优先保留同列对齐的黄锁与新增数量。 */
+@container (min-width:844px) and (width < 997px) {
+  .warehouse-columns { column-gap:12px }
+  .has-plans .warehouse-columns {
+    grid-template-columns:24px minmax(172px,2fr) repeat(2,minmax(84px,1fr)) repeat(2,minmax(92px,1fr)) minmax(124px,1.5fr) 84px;
+  }
+}
+@container (width < 844px) {
   .warehouse-columns.warehouse-head {display:flex; padding:8px 0}
   .warehouse-head span {display:none}
   .warehouse-head .warehouse-locked {display:none}
@@ -163,16 +256,92 @@ dialog#warehouseResults {width:min(720px,calc(100% - 32px))}
   .warehouse-row .warehouse-schedule {display:flex; gap:4px 16px; flex-wrap:wrap; align-items:center}
 }
 @container (max-width: 448px) {
-  .warehouse-row.warehouse-columns {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .warehouse-row .target-identity {padding-right:80px}
+  .warehouse-row.warehouse-columns {gap:12px 8px}
+  .warehouse-row:has(.warehouse-count time).warehouse-columns {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .warehouse-row :is(.warehouse-count,.growth-window) {justify-items:start}
+  .warehouse-row :is(.warehouse-count,.growth-window)>span {white-space:nowrap}
+  .warehouse-row .target-identity {padding-right:84px}
+  .warehouse-row .warehouse-count time {white-space:nowrap}
+  .warehouse-row-meta {gap:4px 12px}
 }
-@media(max-width:680px) {
-  :is(#monitorView,#adminTargetsPage) .warehouse-search {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
-  :is(#monitorView,#adminTargetsPage) .warehouse-search input {grid-column:1/-1; width:100%}
-  #adminTargetSearch {grid-row:1}
-  :is(#monitorView,#adminTargetsPage) .warehouse-search select {max-width:none; width:100%}
-  #adminTargetClear {grid-area:1/2; justify-self:end}
-  #adminTargetSearch:has(+ #adminTargetClear:not([hidden])) {padding-right:88px}
+@media(max-width:800px) {
+  .warehouse-summary {margin-bottom:24px; flex-wrap:wrap; gap:12px}
+  .warehouse-totals {width:100%; gap:4px 16px}
+  #adminTargetsPage .warehouse-summary {display:grid; grid-template-columns:minmax(0,1fr) auto}
+  #adminTargetsPage .warehouse-title {flex-wrap:nowrap}
+  .warehouse-summary button {justify-content:center}
+  .warehouse-summary #warehouseAdd {margin-left:auto}
+  :is(#monitorView,#adminTargetsPage) .warehouse-search {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 8px; margin-bottom:16px;
+  }
+  :is(#monitorView,#adminTargetsPage) .warehouse-search .warehouse-query {grid-area:1/1; width:100%}
+  :is(#monitorView,#adminTargetsPage) .warehouse-search .warehouse-filter-toggle {
+    display:flex; align-items:center; gap:4px; padding:8px 12px; grid-area:1/2;
+  }
+  :is(#monitorView,#adminTargetsPage) .warehouse-filter-toggle:is(.has-filter,[aria-expanded=true]) {
+    color:var(--accent); background:var(--accent-wash);
+  }
+  .warehouse-search .warehouse-filters {display:none}
+  .warehouse-filter-toggle[aria-expanded=true] + .warehouse-filters {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; grid-column:1/-1;
+  }
+  :is(#monitorView,#adminTargetsPage) .warehouse-search select {max-width:none; width:100%; padding-inline:8px}
+  #adminTargetForm .warehouse-query:has(+ #adminTargetClear:not([hidden])) input {padding-right:64px}
+  #adminTargetForm #adminTargetClear {grid-area:1/1; justify-self:end; z-index:1; background:transparent}
+  #adminTargetForm button[type=submit] {display:none}
+  :is(#monitorView,#adminTargetsPage) .warehouse-query input[type=search], #monitorView #subscriptionTools input {font-size:16px}
+  #monitorView #subscriptionTools {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px}
+  #monitorView #subscriptionTools input {grid-column:1/-1; width:100%}
+  #monitorView.is-new #subscriptionTools {margin:24px auto}
+  #monitorView.is-new #subscriptionTools #addMonitor {flex:1 1 auto}
   .warehouse-dialog-content {padding:24px}
-  .warehouse-row .warehouse-tools {opacity:1}
+  .warehouse-row .warehouse-tools, .warehouse-row>input[type=checkbox] {opacity:1}
+  .warehouse-bulk {gap:8px; padding:8px 0}
+  .warehouse-list:has(~ .warehouse-bulk:not([hidden])) .warehouse-row :is(a,button,input,summary) {
+    scroll-margin-bottom:120px;
+  }
+}
+@media(hover:none),(max-width:800px) {
+  .warehouse-row .warehouse-secondary {display:contents; opacity:1}
+  .warehouse-row-meta:has(.card-round) {align-items:center}
+  .warehouse-row-meta .card-round {display:inline-flex; align-items:center; min-height:44px; margin-block:-8px}
+}
+@media(max-width:372px){
+  .warehouse-bulk {gap:4px}
+  :is(#adminTargetsPage,#monitorView) .warehouse-bulk button {padding-inline:4px}
+}
+@media(max-width:400px){
+  .warehouse-summary button {padding-inline:12px}
+  .warehouse-row .target-identity {padding:0 40px 0 28px}
+  .warehouse-tools :is(.remark-edit, [data-action=subscribe]) {display:none!important}
+  .warehouse-filter-toggle[aria-expanded=true] + .warehouse-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  :is(#adminTargetOrder,#monitorOrder){grid-column:1/-1}
+}
+
+/* 单仓时先读库存，搜索和筛选保留在该仓库下方。 */
+#monitorView.is-single .warehouse-summary {margin-bottom:12px}
+#monitorView.is-single .warehouse-totals {width:auto}
+#monitorView.is-single [data-coverage],
+#monitorView.is-single .warehouse-info:has(#monitorMatches[hidden]):has(#monitorRetry[hidden]) {display:none}
+#monitorView.is-single .warehouse-head input {visibility:hidden}
+#monitorView.is-single .warehouse-search {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:8px 0 0;
+}
+#monitorView.is-single .warehouse-search :is(#monitorProtected,#monitorFiltersToggle) {
+  display:inline-flex; gap:4px; align-items:center; color:var(--muted); background:none; padding:8px 0;
+}
+#monitorView.is-single .warehouse-search #monitorProtected {margin-right:12px}
+#monitorView.is-single #monitorProtected[aria-pressed=false] .ui-icon {display:none}
+#monitorView.is-single .warehouse-search :is(#monitorProtected,#monitorFiltersToggle):is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) {color:var(--accent)}
+#monitorView.is-single .warehouse-search:has([aria-expanded=false]) :is(.warehouse-query,.warehouse-filters) {display:none}
+#monitorView.is-single #monitorFiltersToggle[aria-expanded=true] ~ .warehouse-filters {display:contents}
+@container (width < 844px) {
+  #monitorView.is-single .warehouse-head {display:none}
+}
+@media(max-width:800px) {
+  #monitorView.is-single .warehouse-search .warehouse-query {flex-basis:100%}
+  #monitorView.is-single #monitorFiltersToggle[aria-expanded=true] ~ .warehouse-filters {
+    width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  }
+  #monitorView.is-single #monitorOrder {grid-column:1/-1}
 }

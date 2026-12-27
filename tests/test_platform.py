@@ -762,7 +762,7 @@ class PlatformTests(unittest.TestCase):
             self.assertEqual(db.session.get(ScanJob, job.id).status, "queued")
 
     def test_user_interface_has_only_unified_inventory(self):
-        html = (Path(__file__).parents[1] / "src" / "cs2_inventory" / "templates" / "index.html").read_text(encoding="utf-8")
+        html = self.client.get("/app").get_data(as_text=True)
         html += (Path(__file__).parents[1] / "src/cs2_inventory/static/inventory.js").read_text(encoding="utf-8")
         self.assertNotIn("公开可见", html)
         self.assertNotIn("库存总量", html)
@@ -781,7 +781,8 @@ class PlatformTests(unittest.TestCase):
         self.assertIn('id="adminOverviewPage"', html)
         self.assertIn('id="adminUsersPage"', html)
         self.assertIn('id="adminTargetsPage"', html)
-        self.assertIn("?source=monitors&page=${state.page}", html)
+        self.assertIn("new URL(rootStateUrl('monitors'),location.origin).searchParams", html)
+        self.assertIn("list.set('source','monitors')", html)
         self.assertIn("next.set('target_page',String(state.adminTargetPage))", html)
         self.assertIn("method:'DELETE'", html)
         self.assertNotIn("user-toggle", html)
@@ -830,7 +831,7 @@ class PlatformTests(unittest.TestCase):
         history = self.client.get(f"/api/monitors/{target_id}/snapshots/{snapshot_id}")
         self.assertEqual(history.status_code, 200, history.get_json())
 
-        html = (Path(__file__).parents[1] / "src" / "cs2_inventory" / "templates" / "index.html").read_text(encoding="utf-8")
+        html = self.client.get("/app").get_data(as_text=True)
         html += (Path(__file__).parents[1] / "src/cs2_inventory/static/inventory.js").read_text(encoding="utf-8")
         self.assertIn('class="outline-primary target-open"', html)
         self.assertIn("source=admin", html)

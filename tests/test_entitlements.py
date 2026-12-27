@@ -164,7 +164,7 @@ class EntitlementTests(unittest.TestCase):
             self.assertIn('href="/static/workspace.css"', html)
 
         self.assertEqual(landing.count("data-theme-selector"), 1)
-        self.assertEqual(console.count("data-theme-selector"), 2)
+        self.assertEqual(console.count("data-theme-selector"), 1)
         self.assertIn('const STORAGE_KEY = "cs2-inventory-theme"', script)
         self.assertIn('new Set(["system", "light", "dark"])', script)
         self.assertIn('window.matchMedia("(prefers-color-scheme: dark)")', script)
@@ -207,14 +207,14 @@ class EntitlementTests(unittest.TestCase):
         self.assertEqual([term.get_text(strip=True) for term in page.select("#plans dt")], ["月度", "年度", "永久"])
         self.assertEqual(
             [element.get("id") or element.get("data-auth") for element in page.select("main [data-auth], #plans, #contactEmail")],
-            ["login", "plans", "contactEmail"],
+            ["authSubmit", "plans", "contactEmail"],
         )
-        form = page.select_one('dialog#authDialog[aria-labelledby="authTitle"] form#authForm')
+        form = page.select_one('.landing-entry[aria-labelledby="authTitle"] form#authForm')
         self.assertIsNotNone(form)
         self.assertIsNotNone(form.select_one('input#username[autocomplete="username"][required]'))
         self.assertIsNotNone(form.select_one('input#password[type="password"][autocomplete="current-password"][required]'))
         self.assertIsNotNone(form.select_one('button#authSubmit[type="submit"]'))
-        self.assertIsNotNone(form.select_one('button#closeAuth[type="button"]'))
+        self.assertIsNotNone(form.select_one('button#showPassword[aria-controls="password"]'))
 
     def test_landing_has_one_primary_entry_for_each_login_state(self):
         anonymous = BeautifulSoup(self.client.get("/").get_data(as_text=True), "html.parser")
@@ -227,11 +227,11 @@ class EntitlementTests(unittest.TestCase):
         self.assertIsNone(member.select_one("[data-auth]"))
         entries = member.select(".landing-entry a[data-dashboard-entry]")
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0]["href"], "/app/dashboard")
+        self.assertEqual(entries[0]["href"], "/app")
         self.assertTrue(entries[0].get_text(strip=True))
         # A linked wordmark is not a second call to action.
         for link in member.select("a[data-dashboard-entry]"):
-            self.assertEqual(link["href"], "/app/dashboard")
+            self.assertEqual(link["href"], "/app")
             self.assertTrue(link is entries[0] or link.find_parent("h1") is not None)
         self.assertTrue(returning.cache_control.private)
         self.assertTrue(returning.cache_control.no_store)

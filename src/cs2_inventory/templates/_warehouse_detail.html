@@ -1,0 +1,73 @@
+<section id="detailView" class="panel hidden" aria-labelledby="detailTitle">
+  <header class="detail-head">
+    <div class="detail-actions">
+      <button type="button" id="backDetail" class="ghost">{{ warehouse.glyph('arrow-left') }}<span>返回</span></button>
+      <button type="button" id="deleteMonitor" class="danger hidden">取消监控</button>
+    </div>
+    <div class="detail-identity">
+      <h2 tabindex="-1" id="detailTitle"></h2>
+      <p id="detailMeta" class="meta"></p>
+    </div>
+  </header>
+  <div id="detailFeedback" role="status" hidden>
+    <p id="detailNotice"></p>
+    <button id="retryDetail" class="ghost" type="button" hidden>重新读取库存</button>
+  </div>
+  <div id="detailData" hidden>
+    <div id="detailProgress" role="status" hidden></div>
+    <div id="historicalContext" class="snapshot-context" hidden>
+      <div><strong>历史库存</strong><time id="historicalDate"></time></div>
+      <button type="button" id="currentInventory" class="ghost">回到当前库存</button>
+    </div>
+    <div class="stats detail-stats">
+      <div class="stat protected-stat">
+        <span>{{ warehouse.glyph('lock') }}黄锁</span>
+        <b id="detailProtected">—</b>
+      </div>
+      <div class="stat"><span>完整库存</span><b id="detailTotal">—</b></div>
+      <div class="stat"><span>物品种类</span><b id="detailTypes">—</b></div>
+      <div class="stat">
+        <label for="inventoryRound" id="detailTimeLabel">完整库存更新时间</label>
+        <b id="detailTime">—</b>
+        <select id="inventoryRound" aria-label="库存扫描时间（北京时间）" hidden></select>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="库存详情">
+      <button type="button" id="detailInventoryTab" aria-pressed="true" aria-controls="detailInventory">库存明细</button>
+      <button type="button" id="detailChangesTab" aria-pressed="false" aria-controls="detailChanges" class="ghost">变化记录</button>
+      <button type="button" id="detailHistoryTab" aria-pressed="false" aria-controls="detailHistory" class="ghost">库存历史</button>
+    </nav>
+    <section id="detailHistory" class="hidden"></section>
+    <div id="detailChanges" class="compare-panel hidden">
+      <div class="section-title">
+        <h3 class="detail-sr-title">快照变化</h3>
+        <div id="comparisonPicker"></div>
+      </div>
+      <div id="compareContent" aria-live="polite"><p class="meta">正在读取变化记录…</p></div>
+    </div>
+    <div id="detailInventory">
+      <h3 class="detail-sr-title">库存物品</h3>
+      <div class="detail-filterbar">
+        <label class="search-wrap">
+          {{ warehouse.glyph('search') }}
+          <input id="itemSearch" type="search" placeholder="搜索饰品" aria-label="搜索库存饰品" autocomplete="off">
+        </label>
+        <label class="detail-locked">
+          <input id="protectedOnly" type="checkbox" aria-label="只看交易保护">只看黄锁
+        </label>
+        <select id="itemSort" aria-label="库存排序">
+          <option value="default">黄锁优先</option>
+          <option value="count">数量从多到少</option>
+          <option value="name">按名称排序</option>
+        </select>
+      </div>
+      <div class="inventory-results-bar">
+        <span id="itemResultMeta" class="meta" role="status" aria-atomic="true"></span>
+        <button class="ghost" type="button" id="clearItemFilters" hidden>清除搜索</button>
+      </div>
+      <div id="itemRows" class="items"></div>
+      <button class="ghost inventory-more" type="button" id="itemMore" aria-controls="itemRows" hidden>显示更多物品</button>
+    </div>
+    <div id="detailQuality" class="notice hidden"></div>
+  </div>
+</section>

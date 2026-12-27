@@ -1,4 +1,31 @@
+{% macro glyph(name) -%}
+  <svg class="ui-icon" aria-hidden="true"><use href="{{ url_for('static', filename='ui/reicon.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro summary(group, admin=false) %}
+  <div class="warehouse-summary">
+    <div class="warehouse-totals" id="{{ group }}Summary" aria-live="polite" aria-atomic="true">
+      <h2 class="warehouse-title">
+        {% if admin %}黄锁 <b data-total>—</b> 件{% else %}
+          <a id="monitorLockedLink"><span>黄锁</span> <b data-total>—</b> 件 {{ glyph('arrow-right') }}</a>
+        {% endif %}
+      </h2>
+      <span data-coverage></span>
+    </div>
+    <button type="button" class="warehouse-only" id="{{ group }}Protected" aria-pressed="false"
+            aria-controls="{{ 'adminTargets' if admin else 'monitorList' }}">
+      {{ glyph('check') }}只看有黄锁
+    </button>
+    {% if not admin %}
+      <button id="warehouseAdd" type="button" aria-expanded="false" aria-controls="subscriptionTools">{{ glyph('plus') }}添加监控</button>
+    {% endif %}
+  </div>
+{% endmacro %}
+
 {% macro filters(group, admin=false) %}
+  <button type="button" class="warehouse-filter-toggle ghost" id="{{ group }}FiltersToggle"
+          aria-expanded="false" aria-controls="{{ group }}Filters">{{ glyph('filter') }}<span>筛选</span></button>
+  <div class="warehouse-filters" id="{{ group }}Filters">
   <select id="{{ group }}Filter" aria-label="筛选仓库">
     <option value="">全部状态</option>
     <option value="pinned">已置顶</option>
@@ -14,6 +41,7 @@
     <option value="recent_scan">最近扫描</option>
     {% if admin %}<option value="subscribers">订阅人数</option>{% endif %}
   </select>
+  </div>
 {% endmacro %}
 
 {% macro toolbar(group) %}
@@ -26,34 +54,37 @@
 {% endmacro %}
 
 {% macro mine() %}
-  <div class="warehouse-search">
-    <input id="monitorSearch" type="search" placeholder="搜索仓库、SteamID 或备注" aria-label="搜索监控目标" autocomplete="off">
-    {{ filters('monitor') }}
-    <button id="warehouseAdd" type="button" aria-expanded="false" aria-controls="subscriptionTools">添加监控</button>
-  </div>
-  <form id="subscriptionTools" class="warehouse-add hidden">
+  {{ summary('monitor') }}
+  <form id="subscriptionTools" class="warehouse-add hidden" aria-label="添加监控">
     <label class="detail-sr-title" for="steamid">添加监控对象</label>
-    <input id="steamid" placeholder="SteamID64 或 Steam 个人主页链接" autocapitalize="none" autocomplete="off" spellcheck="false" required>
-    <button type="submit" id="addMonitor">确认添加</button>
+    <input id="steamid" placeholder="SteamID64 或 Steam 个人主页链接" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="message" required>
+    <button type="submit" id="addMonitor">添加监控</button>
     <button type="button" class="ghost" id="cancelWarehouseAdd">取消</button>
   </form>
   <p id="message" role="status"></p>
+  <div id="firstScanUpdates" role="status" aria-live="polite"></div>
+  <div class="warehouse-search" role="search">
+    <label class="warehouse-query">{{ glyph('search') }}<input id="monitorSearch" type="search" placeholder="搜索仓库" aria-label="搜索名称、SteamID 或备注" autocomplete="off"></label>
+    {{ filters('monitor') }}
+  </div>
   <h2 id="inventoryHeading" class="detail-sr-title">仓库监控</h2>
   <div class="warehouse-info" aria-live="polite">
-    <span>已订阅 <b id="myCount">0</b> 个</span>
+    <span>已订阅 <b id="myCount">—</b> 个</span>
     <strong id="monitorMatches" hidden></strong>
     <span>更新于 <time id="lastScan">—</time></span>
+    <button type="button" class="ghost" id="monitorRetry" hidden>重新读取</button>
   </div>
-  {{ toolbar('monitor') }}
   <div id="monitorList" class="warehouse-list"></div>
+  {{ toolbar('monitor') }}
   <div class="pager"><button id="prev" class="ghost">上一页</button><span id="pageLabel">1 / 1</span><button id="next" class="ghost">下一页</button></div>
 {% endmacro %}
 
 {% macro all_targets() %}
   <h3 class="detail-sr-title">全部监控目标</h3>
   <div id="adminTargetScope" aria-label="当前监控范围" hidden></div>
+  {{ summary('adminTarget', true) }}
   <form id="adminTargetForm" class="warehouse-search" role="search">
-    <input id="adminTargetSearch" type="search" placeholder="搜索仓库、SteamID 或备注" aria-label="查找监控目标" autocomplete="off">
+    <label class="warehouse-query">{{ glyph('search') }}<input id="adminTargetSearch" type="search" placeholder="搜索仓库" aria-label="查找名称、SteamID 或备注" autocomplete="off"></label>
     <button type="button" class="ghost" id="adminTargetClear" hidden>清除</button>
     {{ filters('adminTarget', true) }}
     <button type="submit">搜索</button>
@@ -62,8 +93,8 @@
     <p id="adminTargetStatus" role="status" aria-atomic="true"></p>
     <button class="ghost" type="button" id="adminTargetRetry" aria-controls="adminTargets" hidden>重新读取</button>
   </div>
-  {{ toolbar('adminTarget') }}
   <div id="adminTargets" class="warehouse-list"></div>
+  {{ toolbar('adminTarget') }}
   <div class="pager"><button id="targetPrev" class="ghost">上一页</button><span id="targetPageLabel">1 / 1</span><button id="targetNext" class="ghost">下一页</button></div>
 {% endmacro %}
 

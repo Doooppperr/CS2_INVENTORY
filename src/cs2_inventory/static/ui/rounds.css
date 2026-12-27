@@ -1,17 +1,192 @@
-#legacyDashboard{margin-top:24px}
-#legacyDashboard .board-heading{display:flex;align-items:center;justify-content:flex-start;padding:0;margin:0 0 32px;gap:24px;border:none}
-#legacyDashboard :is(.panel,.signal-panel,.signal-summary,.signal-body,.signal-content,.signal-item,.daily-details,.trend-chart,.rank-item,.trend-panel,.signal-head,.ranking-panel,.report-heading,.overview-controls,.overview-heading,.day-selector,.slot-control,.signal-tools,.signal-list,.report-scope,.signal-filter-feedback){border:0;background:none;box-shadow:none;border-radius:0;padding:0}
-#legacyDashboard :is(h1,h2,h3){color:var(--text);font:600 18px/1.5 var(--ui-font)}
-#legacyDashboard :is(.panel,.signal-body,.report-heading,.daily-details){margin-block:32px}
-#legacyDashboard :is(.meta,.signal-foot,label,.rank-period,p,button,select,input,summary){font:400 14px/1.5 var(--ui-font)}
-#legacyDashboard :is(.overview-controls,.day-selector,.day-arrows,.slot-control,.signal-tools){gap:12px}
-#legacyDashboard :is(select,input,button){border:0;border-radius:8px;padding:8px 12px;background:var(--input);color:var(--text);box-shadow:none;min-height:40px}
-#legacyDashboard button:hover{background:var(--active)}
-#legacyDashboard .signal-item>summary{background:none;border-bottom:1px solid var(--row-border);padding:16px 0}
-#legacyDashboard .signal-views [aria-pressed=true]{background:var(--accent-wash);color:var(--accent)}
-#legacyDashboard :is(.signal-summary strong,.rank-up,.rank-down){color:var(--accent)}
-#legacyDashboard .signal-summary strong{font-size:18px;font-weight:600}
-#legacyDashboard :is(.rank-item,.rank-item summary){padding:8px 0}
-#legacyDashboard :is(.signal-kicker,#overviewScopeCaption){display:none}
-#legacyDashboard .daily-details>summary{font-size:18px;font-weight:600}
-@media(max-width:680px){#legacyDashboard :is(.day-selector,.overview-controls,.board-heading){flex-wrap:wrap}#legacyDashboard .board-heading{gap:12px}}
+/* 黄锁动态和分轮明细共用日期、轮次和分组。 */
+#legacyDashboard {
+  --chart-up: var(--accent);
+  --chart-down: var(--muted);
+  min-width: 0;
+  color: var(--text);
+  font: 400 14px/1.5 var(--ui-font);
+  font-variant-numeric: tabular-nums;
+}
+#legacyDashboard :is(h2,h3,p,dl,dt,dd,label,ul,ol) { margin: 0; }
+#legacyDashboard :is(h2,h3) { font: 600 18px/1.5 var(--ui-font); }
+#legacyDashboard :is(.meta,label,small,.muted) { color: var(--muted); font: inherit; }
+#legacyDashboard :is(button,select,input,a,summary) {
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+  text-decoration: none;
+  transform: none;
+  transition: background-color .15s, color .15s;
+}
+#legacyDashboard :is(button,select,a,summary) { cursor: pointer; }
+#legacyDashboard :is(input,select,button) {
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--text);
+}
+#legacyDashboard :is(input,select) { background: var(--input); }
+#legacyDashboard input::placeholder { color: var(--muted); opacity: 1; }
+#legacyDashboard button:disabled { color: var(--muted); opacity: .4; cursor: default; }
+#legacyDashboard button:not(:disabled):hover { background: var(--hover); }
+#legacyDashboard a:is(:hover,:focus-visible) { color: var(--accent); }
+#legacyDashboard :is(button,select,input,a,summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+#legacyDashboard :is(button,a) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+#legacyDashboard :is(button,select) { white-space: nowrap; }
+#legacyDashboard summary { overflow-wrap: anywhere; }
+#legacyDashboard input[type=checkbox] { min-height: 0; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+#legacyDashboard :is(.round-controls,.signal-tools,.signal-summary,.signal-summary :where(dl),.signal-feedback) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#legacyDashboard .day-arrows { display: flex; gap: 4px; align-items: center; }
+#legacyDashboard .day-arrows button { width: 44px; padding: 0; }
+#legacyDashboard .day-arrows input { width: 156px; color-scheme: light; }
+[data-theme=dark] #legacyDashboard input[type=date] { color-scheme: dark; }
+#legacyDashboard #followLatest { margin-left: auto; color: var(--muted); }
+#legacyDashboard :is(#slotRail,.signal-views) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--input);
+  border-radius: 12px;
+}
+#legacyDashboard :is(#slotRail,.signal-views) button {
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 16px;
+  font-weight: 500;
+  border-radius: 8px;
+  color: var(--muted);
+}
+#legacyDashboard :is(#slotRail,.signal-views) button:is(:hover,:focus-visible) { color: var(--text); background: var(--active); }
+#legacyDashboard :is(#slotRail,.signal-views) [aria-pressed=true] { background: var(--bg); color: var(--text); }
+#legacyDashboard .slot-control.enhanced select,
+#legacyDashboard .slot-control:not(.enhanced) #slotRail { display: none; }
+#legacyDashboard .signal-summary {
+  margin: 28px 0;
+  gap: 8px 32px;
+  color: var(--muted);
+}
+#legacyDashboard .signal-summary :is(h2,dl div) { display: flex; align-items: baseline; gap: 8px; }
+#legacyDashboard .signal-summary h2 { color: var(--text); white-space: nowrap; }
+#legacyDashboard .signal-summary strong { color: var(--accent); font-weight: 600; }
+#legacyDashboard .signal-summary dl { gap: 24px; }
+#legacyDashboard .signal-summary dd { font-size: 16px; font-weight: 500; color: var(--text); }
+#legacyDashboard #signalCoverage { margin-left: auto; }
+#legacyDashboard .signal-summary > :empty { display: none; }
+#legacyDashboard .signal-tools { margin-bottom: 16px; }
+#legacyDashboard #signalTarget { max-width: 240px; text-overflow: ellipsis; }
+#legacyDashboard :is(.signal-search,.compact-search) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 360px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+#legacyDashboard .signal-search { margin-inline-start: auto; }
+#legacyDashboard :is(.signal-search,.compact-search) svg { position: absolute; left: 12px; }
+#legacyDashboard :is(.signal-search,.compact-search) input { padding-left: 44px; width: 100%; }
+#legacyDashboard #signalClear { color: var(--muted); }
+#legacyDashboard .signal-feedback { justify-content: center; color: var(--muted); }
+#legacyDashboard .signal-feedback:has(> :not([hidden])) { padding: 40px 0; }
+#legacyDashboard .signal-feedback :is(button,a) { color: var(--accent); }
+#legacyDashboard :is(.signal-item,.change-item)>summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto 24px;
+  align-items: center;
+  gap: 24px;
+  min-height: 64px;
+  padding: 12px;
+  font-size: 16px;
+  font-weight: 500;
+}
+#legacyDashboard :is(.signal-item,.change-item)>summary::-webkit-details-marker { display: none; }
+#legacyDashboard :is(.signal-item,.change-item)>summary:is(:hover,:focus-visible) { background: var(--hover); }
+#legacyDashboard :is(.signal-item,.change-item)[open]>summary .ui-icon { transform: scale(.75) rotate(180deg); }
+#legacyDashboard :is(.signal-item,.change-item)>summary .ui-icon { color: var(--muted); }
+#legacyDashboard .signal-name {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  align-items: center;
+  gap: 24px;
+}
+#legacyDashboard .signal-name b { font-weight: 500; }
+#legacyDashboard .signal-item small {
+  display: block;
+  color: var(--muted);
+  font: 400 14px/1.5 var(--ui-font);
+  overflow-wrap: anywhere;
+}
+#legacyDashboard .signal-count { min-width: 72px; text-align: right; color: var(--accent); font-weight: 500; }
+#legacyDashboard .signal-item ul { list-style: none; padding: 4px 12px 20px 36px; }
+#legacyDashboard .signal-item li {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 8px 24px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+#legacyDashboard .signal-item li :is(strong,b) { font-weight: 500; }
+#legacyDashboard .signal-item li a { min-height: 44px; color: var(--muted); }
+#legacyDashboard .signal-item li a:is(:hover,:focus-visible) { color: var(--accent); }
+#legacyDashboard #signalMore { margin: 16px auto 0; display: flex; color: var(--muted); }
+@media (hover:hover) and (pointer:fine) {
+  #legacyDashboard .signal-item li:not(:hover,:focus-within) a { opacity: 0; }
+}
+@media (max-width: 920px) {
+  #legacyDashboard .signal-summary { gap: 8px 20px; }
+  #legacyDashboard .signal-tools { gap: 8px; }
+  #legacyDashboard #signalTarget { max-width: 192px; }
+  #legacyDashboard #slotRail button { padding-inline: 12px; }
+}
+@media (max-width: 760px) {
+  #legacyDashboard .round-controls { gap: 8px; }
+  #legacyDashboard .slot-control { flex-basis: 100%; order: 3; }
+  #legacyDashboard #slotRail { width: 100%; max-width: 400px; }
+  #legacyDashboard .signal-summary { margin: 20px 0; justify-content: space-between; }
+  #legacyDashboard .signal-summary dl { gap: 16px; }
+  #legacyDashboard #signalCoverage { margin-inline-start: 0; }
+  #legacyDashboard .signal-tools { display: grid; grid-template-columns: auto minmax(0,1fr); }
+  #legacyDashboard .signal-views button { padding-inline: 12px; min-height: 40px; }
+  #legacyDashboard .signal-search { grid-row: 2; grid-column: 1/-1; width: 100%; max-width: none; }
+  #legacyDashboard #signalTarget { width: 100%; max-width: none; min-height: 48px; }
+  #legacyDashboard #signalClear { grid-column: 2; grid-row: 2; justify-self: end; padding-inline: 8px; }
+  #legacyDashboard .signal-search:has(+ #signalClear:not([hidden])) { margin: 0; width: calc(100% - 80px); }
+  #legacyDashboard :is(.signal-item,.change-item)>summary { gap: 8px; padding: 16px 0; }
+  #legacyDashboard .signal-name { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  #legacyDashboard .signal-count { min-width: 32px; }
+  #legacyDashboard .signal-item ul { padding: 0 0 16px 12px; }
+  #legacyDashboard .signal-item li { grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; }
+  #legacyDashboard .signal-item li a { grid-column: 1/-1; justify-self: start; }
+}
+@media (max-width: 480px) {
+  #legacyDashboard .signal-name small { text-wrap: balance; }
+  #legacyDashboard .day-arrows input { width: 144px; }
+  #legacyDashboard .day-arrows button { width: 40px; }
+  #legacyDashboard #followLatest { padding: 8px; }
+  #legacyDashboard #followLatest .ui-icon { display: none; }
+  #legacyDashboard .signal-views button { padding-inline: 12px; }
+  #legacyDashboard .signal-views svg { display: none; }
+  #legacyDashboard .signal-summary { gap: 8px 12px; }
+  #legacyDashboard .signal-summary dl { gap: 12px; }
+  #legacyDashboard .signal-summary dl div { gap: 4px; }
+  #legacyDashboard .signal-summary h2 { gap: 4px; }
+}
+@media (max-width: 360px) {
+  #legacyDashboard #followLatest span { display: none; }
+  #legacyDashboard #followLatest .ui-icon { display: block; }
+  #legacyDashboard .signal-views button { padding-inline: 8px; }
+  #legacyDashboard #slotRail button { padding-inline: 8px; }
+}

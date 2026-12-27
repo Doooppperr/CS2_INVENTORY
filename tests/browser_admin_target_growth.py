@@ -13,13 +13,78 @@ from test_admin_workspace import ADMIN, PASSWORD, fixture
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from cs2_inventory.database import db
-from cs2_inventory.models import SteamTarget
+from cs2_inventory.models import ScanBatch, ScanJob, SteamTarget
+from cs2_inventory.scheduling import scheduled_slot_key
 from cs2_inventory.services import store_snapshot
 
 
 class Quiet(WSGIRequestHandler):
     def log(self, *args):
         pass
+
+
+def scheduled_snapshot(target, at, item_count=1):
+    """模拟北京时间 14:00 已完成的定时任务，按业务入库路径生成可见快照。"""
+    slot = scheduled_slot_key(at)
+    batch = ScanBatch.query.filter_by(slot_key=slot).one_or_none()
+    if not batch:
+        batch = ScanBatch(
+            slot_key=slot, kind="daily", status="completed", finished_at=at
+        )
+        db.session.add(batch)
+        db.session.flush()
+    batch.total_jobs += 1
+    batch.completed_jobs += 1
+    job = ScanJob(
+        batch_id=batch.id,
+        kind="daily_light",
+        status="completed",
+        target_id=target.id,
+        steamid=target.steamid,
+        finished_at=at,
+    )
+    db.session.add(job)
+    db.session.flush()
+    assets = []
+    for i in range(item_count):
+        name = f"保护饰品 {i:02}"
+        assets.append(
+            dict(
+                asset_key=str(100 + i),
+                name=name,
+                raw_name=name,
+                amount=i + 1,
+                market_name=name,
+                item_type="CSGO_Type_Rifle",
+                is_trade_protected=True,
+                name_localized=True,
+                observation="live",
+                api_contexts=["protected"],
+            )
+        )
+    quality = {
+        "comparable": True,
+        "source_policy": "api_preferred_v2",
+        "scan_round": str(job.id),
+        "final": True,
+        "api_contexts": {
+            s: {"complete": True, "scanned_at": at.isoformat()}
+            for s in ("protected", "other")
+        },
+    }
+    with patch("cs2_inventory.services.utcnow", return_value=at):
+        snapshot = store_snapshot(
+            target,
+            {
+                "total_items": sum(x["amount"] for x in assets),
+                "item_types": len(assets),
+                "coverage": "complete",
+                "elapsed_ms": 1,
+                "_assets": assets,
+                "_quality": quality,
+            },
+        )
+    assert snapshot.scheduled_slot == slot
 
 
 def seed(app):
@@ -35,44 +100,7 @@ def seed(app):
                 at = datetime(2026, 11, 19, 6, tzinfo=timezone.utc) - timedelta(
                     days=age
                 )
-                assets = []
-                for i in range(9 if target == a and age == 0 else 1):
-                    name = f"保护饰品 {i:02}"
-                    assets.append(
-                        dict(
-                            asset_key=str(100 + i),
-                            name=name,
-                            raw_name=name,
-                            amount=i + 1,
-                            market_name=name,
-                            item_type="CSGO_Type_Rifle",
-                            is_trade_protected=True,
-                            name_localized=True,
-                            observation="live",
-                            api_contexts=["protected"],
-                        )
-                    )
-                quality = {
-                    "comparable": True,
-                    "source_policy": "api_preferred_v2",
-                    "scan_round": str(at),
-                    "api_contexts": {
-                        s: {"complete": True, "scanned_at": at.isoformat()}
-                        for s in ("protected", "other")
-                    },
-                }
-                with patch("cs2_inventory.services.utcnow", return_value=at):
-                    store_snapshot(
-                        target,
-                        {
-                            "total_items": sum(x["amount"] for x in assets),
-                            "item_types": len(assets),
-                            "coverage": "complete",
-                            "elapsed_ms": 1,
-                            "_assets": assets,
-                            "_quality": quality,
-                        },
-                    )
+                scheduled_snapshot(target, at, 9 if target == a and age == 0 else 1)
         db.session.commit()
         return a.id
 

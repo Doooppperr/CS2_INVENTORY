@@ -21,6 +21,7 @@
     const results = $('warehouseResults'), resultTime = $('warehouseResultTime');
     const resultQuery = $('warehouseResultQuery'), resultLocked = $('warehouseResultLocked');
     const resultSummary = $('warehouseResultSummary'), resultList = $('warehouseResultList');
+    const reset = $('warehouseResultReset'), scroll = $('warehouseResultScroll');
     let selection = [], preview, timer, loaded = false, saving = false;
     let planRequest, pendingList, resultRequest, currentRun, items = [], shown = 80;
 
@@ -183,14 +184,31 @@
     }
 
     function renderResults() {
-      const q = resultQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-      const accepted = items.filter(x => (!resultLocked.checked || x.locked) &&
-        q.every(t => x.name.toLocaleLowerCase().includes(t)));
+      const q = resultQuery.value.trim(), only = resultLocked.checked;
+      const matches = window.InventoryItemSearch.compile(q);
+      // 先按单件的显示名、市场名匹配，再汇总同名同保护状态的数量。
+      const grouped = new Map();
+      for (const asset of items) {
+        const name = asset.name || asset.raw_name;
+        const locked = Boolean(asset.is_trade_protected);
+        if ((only && !locked) || !matches(name, asset.market_name, asset.raw_name)) continue;
+        const key = JSON.stringify([name, locked]);
+        const item = grouped.get(key) || {name, locked, count: 0};
+        item.count += Number(asset.amount ?? 1);
+        grouped.set(key, item);
+      }
+      const accepted = [...grouped.values()].sort((a, b) => Number(b.locked) - Number(a.locked) || b.count - a.count);
       const count = accepted.reduce((sum, x) => sum + x.count, 0);
       const locked = accepted.reduce((sum, x) => sum + (x.locked ? x.count : 0), 0);
-      resultSummary.textContent = `${count} 件 · 黄锁 ${locked} 件${currentRun.coverage === 'partial' ? ' · 部分库存' : ''}`;
+      let summary;
+      if (!items.length) summary = currentRun.total_items === 0 ? '本次加扫 0 件' : '暂无加扫明细';
+      else if (!accepted.length) summary = q ? '没有匹配的饰品' : '本次加扫无黄锁';
+      else if (only || locked === count) summary = `黄锁 ${locked} 件`;
+      else summary = `${count} 件 · 黄锁 ${locked} 件`;
+      resultSummary.textContent = summary + (currentRun.coverage === 'partial' ? ' · 部分库存' : '');
+      if (reset) reset.hidden = !q && !only;
       resultList.innerHTML = accepted.slice(0, shown).map(x =>
-        `<div class="warehouse-result-row"><span>${esc(x.name)}</span><span>${x.locked ? '黄锁' : ''}</span><b>${x.count}</b></div>`
+        `<div class="warehouse-result-row"><span>${esc(x.name)}</span><span>${x.locked && !only ? '黄锁' : ''}</span><b>${x.count} 件</b></div>`
       ).join('');
       $('warehouseResultMore').hidden = accepted.length <= shown;
     }
@@ -198,6 +216,7 @@
     function clearResults(message) {
       resultSummary.textContent = message;
       resultList.replaceChildren();
+      if (reset) reset.hidden = true;
       $('warehouseResultMore').hidden = true;
       resultQuery.disabled = resultLocked.disabled = true;
       items = [];
@@ -216,20 +235,9 @@
           clearResults(currentRun.error || runText[currentRun.status] || '暂无结果');
           return;
         }
-        // 扫描响应按资产返回。名称与保护状态相同的资产在界面中合并计数。
-        const grouped = new Map();
-        for (const asset of data.items) {
-          const name = asset.name || asset.raw_name;
-          const locked = Boolean(asset.is_trade_protected);
-          const key = JSON.stringify([name, locked]);
-          const item = grouped.get(key) || {name, locked, count: 0};
-          item.count += Number(asset.amount ?? 1);
-          grouped.set(key, item);
-        }
-        items = [...grouped.values()].sort((a, b) => Number(b.locked) - Number(a.locked) || b.count - a.count);
+        items = data.items;
         resultQuery.disabled = resultLocked.disabled = false;
-        shown = 80;
-        renderResults();
+        filterResults();
       } catch (error) {
         if (!request.signal.aborted) clearResults(error.message);
       }
@@ -261,9 +269,30 @@
       }
     }
 
+    function filterResults() {
+      shown = 80;
+      renderResults();
+      if (scroll) scroll.scrollTop = 0;
+    }
+
     resultTime.onchange = readRun;
-    resultQuery.oninput = resultLocked.onchange = () => { shown = 80; renderResults(); };
-    $('warehouseResultMore').onclick = () => { shown += 80; renderResults(); };
+    resultQuery.oninput = resultLocked.onchange = filterResults;
+    if (reset) reset.onclick = () => {
+      const previous = resultQuery.value ? resultQuery : resultLocked;
+      resultQuery.value = '';
+      resultLocked.checked = false;
+      filterResults();
+      previous.focus({preventScroll: true});
+    };
+    $('warehouseResultMore').onclick = () => {
+      const previous = scroll?.scrollTop;
+      shown += 80;
+      renderResults();
+      if (scroll) {
+        scroll.focus({preventScroll:true});
+        scroll.scrollTop = previous;
+      }
+    };
     results.addEventListener('close', () => {
       pendingList?.abort();
       resultRequest?.abort();
@@ -276,6 +305,7 @@
       if (!plan) return;
       const trigger = node.querySelector('[data-action=plan]');
       trigger.textContent = planText(plan);
+      trigger.toggleAttribute('data-default', plan.mode === 'default');
       trigger.title = plan.times.length ? `加扫 ${plan.times.join(' · ')}` : '设置扫描频率';
       const latest = plan.latest;
       if (plan.next_scan_at) {
@@ -284,9 +314,14 @@
       if (latest) {
         const link = node.querySelector('[data-action=results]');
         link.hidden = false;
-        const label = latest.status === 'success' ? '上次' : runText[latest.status] || '上次';
-        link.textContent = `${label} ${timeText(latest.finished_at || latest.started_at || latest.scheduled_at)}`;
-        link.title = '查看加扫记录';
+        const stamp = timeText(latest.finished_at || latest.started_at || latest.scheduled_at);
+        const displayed = node.closest('.warehouse-row').querySelector('.warehouse-row-meta > time')?.dateTime;
+        const success = latest.status === 'success';
+        const label = success ? '加扫' : latest.status === 'running' ? '加扫中' : '加扫' + (runText[latest.status] || latest.status);
+        link.textContent = success && displayed && displayed === latest.finished_at ? '查看加扫记录' : `${label} ${stamp}`;
+        link.title = `查看加扫记录 · ${stamp} · ${runText[latest.status] || latest.status}`;
+        link.setAttribute('aria-label', `${item.name} · ${link.title}`);
+        link.setAttribute('aria-haspopup', 'dialog');
       }
     }
 
@@ -298,7 +333,11 @@
         const plans = new Map(data.plans.map(p => [p.target_id, p]));
         nodes.forEach((node, index) => { if (node.isConnected) populate(plans, node, rows[index]); });
       } catch {
-        for (const node of nodes) node.querySelector('[data-action=plan]').textContent = '重新读取';
+        for (const node of nodes) {
+          const trigger = node.querySelector('[data-action=plan]');
+          trigger.removeAttribute('data-default');
+          trigger.textContent = '重新读取';
+        }
       }
     }
 

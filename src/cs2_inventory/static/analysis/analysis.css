@@ -58,6 +58,21 @@
   color: var(--an-muted);
 }
 #inventoryAnalysis .an-state button { color: var(--an-accent); padding: 8px 12px; }
+#inventoryAnalysis .an-state a,
+#inventoryAnalysis .an-metrics .an-last-scan {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  margin-block: -8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--an-accent);
+}
+#inventoryAnalysis :is(.an-state, .an-metrics) a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 #inventoryAnalysis .an-nav {
   position: relative;
   display: flex;
@@ -70,6 +85,9 @@
 #inventoryAnalysis .an-nav::-webkit-scrollbar { display: none; }
 #inventoryAnalysis .an-nav a {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   padding: 12px 0;
   color: var(--an-muted);
@@ -77,7 +95,7 @@
   font-weight: 500;
   white-space: nowrap;
 }
-#inventoryAnalysis .an-nav a[aria-current] { color: var(--an-text); font-weight: 600; }
+#inventoryAnalysis .an-nav a[aria-current] { color: var(--an-text); font-weight: 500; }
 #inventoryAnalysis .an-nav a[aria-current]::after {
   content: "";
   position: absolute;
@@ -242,7 +260,7 @@ body:has(#analysisDialog[open]) { overflow: hidden; }
   #inventoryAnalysis #analysisOptions { width: 100%; }
   #inventoryAnalysis .an-metrics { gap: 12px 24px; margin-block: 20px; }
   #inventoryAnalysis .an-metrics div { flex-direction: column; gap: 4px; }
-  #inventoryAnalysis .an-metrics dd { font-size: 16px; }
+  #inventoryAnalysis .an-metrics dd { font-size: 16px; font-weight: 500; }
   #inventoryAnalysis #analysisDialog {
     width: calc(100vw - 24px);
     padding: 0 16px 20px;
@@ -251,6 +269,8 @@ body:has(#analysisDialog[open]) { overflow: hidden; }
   #inventoryAnalysis .an-dialog-head { padding: 12px 0; }
   #inventoryAnalysis .an-state { padding: 32px 8px; }
 }
-@media (max-width: 440px) {
+@media (max-width: 480px) {
   #inventoryAnalysis .an-nav { gap: 8px; justify-content: space-between; }
+  #inventoryAnalysis .an-nav a { min-height: 44px; padding-block: 8px; }
+  #inventoryAnalysis .an-nav a:not([data-analysis-view="daily"]) span { display: none; }
 }

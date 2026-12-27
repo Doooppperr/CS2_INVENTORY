@@ -3,12 +3,16 @@ import {
   accountLink, changeMetrics, empty, esc, fmt, itemLink, locked, metricList,
   signed, table, timestamp
 } from './components.js';
-import {toItem} from './route.js';
+import {toFeed, toItem} from './route.js';
+
+function feedLink(state, row) {
+  return `<a data-feed-link href="${esc(toFeed(state, row))}">最新黄锁动态</a>`;
+}
 
 const itemHeading = '<th scope="col">饰品</th>';
 const accountHeading = '<th scope="col">大商</th>';
 const stockHeadings = '<th scope="col">持仓</th><th scope="col">黄锁</th>';
-const changeHeadings = `<th scope="col">新进黄锁</th><th scope="col">减仓</th>
+const changeHeadings = `<th scope="col">黄锁加仓</th><th scope="col">减仓</th>
   <th scope="col">非锁新增</th><th scope="col">解锁</th><th scope="col">净变化</th>`;
 
 const changeCells = row => `<td>${locked(row.add)}</td><td>${fmt(row.remove)}</td>
@@ -35,7 +39,7 @@ function itemTrend(data) {
   const peak = history.reduce((max, day) => Math.max(max, day.add, day.remove), 1);
   const bars = history.map(row => {
     const label = row.add == null ? `${row.date} 无对比数据`
-      : `${row.date} 新进黄锁 ${fmt(row.add)} · 减仓 ${fmt(row.remove)} · 净变化 ${signed(row.net)}`;
+      : `${row.date} 黄锁加仓 ${fmt(row.add)} · 减仓 ${fmt(row.remove)} · 净变化 ${signed(row.net)}`;
     const activity = row.add + row.remove + row.unlocked_add + row.released;
     return `<button type="button" class="an-bar${row.add == null ? ' an-unknown' : ''}"
       data-calendar-day="${esc(row.date)}" aria-label="${esc(label)}" title="${esc(label)}"
@@ -45,7 +49,7 @@ function itemTrend(data) {
     </button>`;
   }).join('');
   return `<section class="an-trend" aria-label="加减仓趋势">
-    <div class="an-trend-key"><span class="an-gold">新进黄锁</span><span>减仓</span></div>
+    <div class="an-trend-key"><span class="an-gold">黄锁加仓</span><span>减仓</span></div>
     <div class="an-trend-bars">${bars}</div>
     <div class="an-trend-axis"><span>${esc(history[0].date)}</span><span>${esc(data.dates[0])}</span></div>
     <output class="an-trend-readout"></output>
@@ -54,10 +58,10 @@ function itemTrend(data) {
 
 export function item(data, state) {
   const row = data.item;
-  return `<div class="an-profile-head"><h2>${esc(row.name)}</h2>${variants(data, state)}</div>
+  return `<div class="an-profile-head"><h2>${esc(row.name)}</h2>${variants(data, state)}${feedLink(state, row)}</div>
     ${metricList([
       ['持仓', fmt(row.holding)], ['黄锁', fmt(row.locked), true], ['持有大商', fmt(row.holders), false, '仓'],
-      ['新进黄锁', fmt(data.summary.add), true], ['减仓', fmt(data.summary.remove)],
+      ['黄锁加仓', fmt(data.summary.add), true], ['减仓', fmt(data.summary.remove)],
       ['非锁新增', fmt(data.summary.unlocked_add)], ['解锁', fmt(data.summary.released)],
       ['净变化', signed(data.summary.net)], ['参与大商', fmt(data.summary.participants), false, '仓']
     ])}
@@ -77,18 +81,19 @@ export function warehouse(data, state) {
   inventory.searchParams.set('return_to', location.pathname + location.search);
   const user = new URLSearchParams(location.search).get('user_id');
   if (user) inventory.searchParams.set('subscriber_id', user);
-  const active = table('活跃饰品', itemHeading + '<th scope="col">新进黄锁</th><th scope="col">减仓</th><th scope="col">净变化</th>',
+  const active = table('活跃饰品', itemHeading + '<th scope="col">黄锁加仓</th><th scope="col">减仓</th><th scope="col">净变化</th>',
     data.active.map(entry => `<tr><th scope="row">${itemLink(state, entry)}</th>
       <td>${locked(entry.add)}</td><td>${fmt(entry.remove)}</td><td>${signed(entry.net)}</td></tr>`).join(''),
     'an-compact');
   const available = row.holding == null || row.locked == null ? null : row.holding - row.locked;
   return `<div class="an-profile-head"><h2>${esc(row.label || row.steamid)}</h2>
       ${row.updated_at ? `<time datetime="${esc(row.updated_at)}">更新于 ${timestamp(row.updated_at)}</time>` : ''}
+      ${feedLink(state, row)}
       <a class="an-open-inventory" href="${esc(inventory.href)}">查看库存</a>
     </div>
     ${metricList([
       ['持仓', fmt(row.holding)], ['款数', fmt(row.types), false, '款'], ['黄锁', fmt(row.locked), true],
-      ['非黄锁', fmt(available)], ['新进黄锁', fmt(data.summary.add), true],
+      ['非黄锁', fmt(available)], ['黄锁加仓', fmt(data.summary.add), true],
       ['减仓', fmt(data.summary.remove)], ['净变化', signed(data.summary.net)]
     ])}
     <div class="an-split">

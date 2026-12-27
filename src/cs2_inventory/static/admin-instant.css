@@ -1,17 +1,186 @@
-#queryView [hidden]{display:none}
-.instant-heading,.instant-submit,.instant-result-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 15px}
-.instant-heading{justify-content:space-between;align-items:flex-start}.instant-heading h2{margin:0}.instant-heading p{margin:4px 0 0;color:var(--muted)}
-#instantQueryForm{margin-top:14px}#instantHelp,#queryEstimate,#instantStatus{margin:5px 0;font-size:14px}#instantStatus:empty{display:none}
-#adminSteamid{width:100%;max-width:100%;resize:vertical;line-height:1.5}#adminSteamid[aria-invalid=true]{border-color:var(--protected-border)}
-#instantPreview{max-width:100%;margin:5px 0}#instantPreview summary{display:list-item;min-height:40px;align-content:center;font-weight:650;cursor:pointer;color:var(--blue)}
-#instantPreviewList{margin:3px 0 8px;padding-left:25px;overflow-wrap:anywhere}#instantPreviewList small{margin-left:7px;color:var(--muted)}
-.instant-problems{padding:8px 10px;border-left:3px solid var(--protected-border);background:var(--protected-start);color:var(--protected-text)}
-.instant-problems p{margin:0}.instant-problems ul{margin:0;padding:0;list-style:none}
-.instant-problems .instant-row-fix{min-height:40px;padding:3px 0;background:none;border:0;box-shadow:none;color:inherit;text-decoration:underline;text-align:left}
-.instant-submit{margin-top:10px}.instant-submit button,#queryView .instant-result-actions>*{min-height:44px}
-#instantResults{margin-top:18px;border-top:1px solid var(--row-border);padding-top:10px}
-#instantResultsTitle{margin:0 0 9px}#adminQueryResult{display:grid;gap:10px}
-#queryView .query-result{padding:14px;border:1px solid var(--row-border);border-radius:10px;background:var(--panel2);overflow-wrap:anywhere}
-#queryView .query-result h4{margin:0;font-size:16px}#queryView .query-result p{margin:5px 0}
-.instant-result-actions a{align-content:center;color:var(--blue);text-underline-offset:3px}
-@media(max-width:560px){.instant-problems .instant-row-fix,#instantPreview summary{min-height:44px}.instant-heading>div{flex:1}.instant-submit .meta{display:none}}
+/* 实时查询和历史记录共用黄锁分区，数量与本分区时间成对展示。 */
+#queryView, #queryHistoryView { max-width: 960px; }
+#queryView #instantQueryForm { margin: 0; }
+#queryView .instant-heading,
+#queryView .instant-submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+#queryView .instant-heading { min-height: 44px; margin: 0 0 12px; }
+#queryView #instantQueryHeading label { font: inherit; margin: 0; color: var(--text); }
+#queryView #instantClear { min-width: 44px; padding: 8px 0; background: transparent; color: var(--muted); }
+#queryView #adminSteamid {
+  display: block;
+  width: 100%;
+  min-height: 128px;
+  padding: 16px 20px;
+  resize: vertical;
+  font: 400 16px/24px var(--ui-font);
+  border: 0;
+  border-radius: 16px;
+}
+#queryView #adminSteamid[aria-invalid=true] { outline: 2px solid var(--accent); }
+#queryView #instantProblems { margin: 12px 0 0; color: var(--accent); }
+#queryView .instant-problems :is(ul, p) { padding: 0; margin: 0; list-style: none; }
+#queryView .instant-problems .instant-row-fix {
+  display: block;
+  min-height: 44px;
+  padding: 8px 0;
+  text-align: left;
+  background: transparent;
+  color: var(--accent);
+}
+#queryView .instant-submit { margin-top: 16px; align-items: flex-start; }
+#queryView .instant-submit > div { min-width: 0; flex: 1; }
+#queryView #instantPreviewList { margin: 4px 0 12px; padding-left: 28px; }
+#queryView #instantPreviewList li { padding: 4px 0; }
+#queryView #instantPreviewList small { margin-left: 12px; }
+#queryView #queryEstimate { margin: 0; }
+#queryView #instantStatus { margin: 12px 0 0; color: var(--muted); }
+#queryView #instantEdit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  background: var(--panel2);
+}
+#queryView #instantStatus:empty { display: none; }
+#queryView #instantResults { margin-top: 32px; }
+#queryView #instantResultsTitle { flex: 1; min-width: 0; margin: 0; text-wrap: balance; }
+#queryView #instantLocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  background: transparent;
+  padding-inline: 12px;
+}
+#queryView #instantLocked[aria-pressed=true] { color: var(--accent); background: var(--accent-wash); }
+#queryView #adminQueryResult {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  max-height: none;
+  margin-top: 24px;
+  overflow: visible;
+}
+:is(#queryView, #queryHistoryView) .query-result {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#queryView .query-result header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+#queryView .query-result header :is(h4,p) { margin: 0; }
+#queryView .query-result header [role=status] { color: var(--muted); }
+#queryView .query-result p:empty { display: none; }
+#queryView .instant-result-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 8px 0 0;
+}
+#queryView .instant-result-actions a, #queryHistoryView .query-back, #queryHistoryList .empty-query-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+}
+:is(#queryView, #queryHistoryView) .query-result .query-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 24px;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px 16px;
+  color: var(--text);
+  font: 500 16px/24px var(--ui-font);
+  padding: 8px 0;
+  list-style: none;
+}
+:is(#queryView, #queryHistoryView) .query-result .query-part b { font-weight: 500; }
+:is(#queryView, #queryHistoryView) .query-result [data-part="protected"] { color: var(--accent); }
+:is(#queryView, #queryHistoryView) .query-result [data-part="protected"] .query-part { color: inherit; }
+:is(#queryView, #queryHistoryView) .query-result summary.query-part::-webkit-details-marker { display: none; }
+:is(#queryView, #queryHistoryView) .query-result details[open] > summary.query-part .ui-icon { rotate: 180deg; }
+:is(#queryView, #queryHistoryView) .query-result summary.query-part .ui-icon { color: var(--muted); grid-column: -2; grid-row: 1; }
+:is(#queryView, #queryHistoryView) .query-result summary.query-part:hover { background: var(--hover); }
+:is(#queryView, #queryHistoryView) .query-result .query-part time { grid-column: 2; }
+:is(#queryView, #queryHistoryView) .query-result .item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+:is(#queryView, #queryHistoryView) .query-result [data-part="protected"] .item-row > span:last-child { color: var(--accent); }
+:is(#queryView, #queryHistoryView) .query-result details:not([data-part]) summary,
+:is(#queryView, #queryHistoryView) .query-result details[data-part=diagnostics] summary { color: var(--muted); }
+#queryHistoryList .admin-table-feedback { margin: 0 0 12px; }
+#queryHistoryList #queryHistoryRows .empty { padding: 48px 0 8px; }
+#queryHistoryList .empty-query-link { display: none; }
+#queryHistoryRows:has(.empty) + .empty-query-link { display: flex; justify-content: center; width: fit-content; margin-inline: auto; }
+#queryHistoryRows .history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 16px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+}
+#queryHistoryRows .history-row > div {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  gap: 4px 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(96px, .5fr);
+}
+#queryHistoryRows .history-row b { font: 500 16px/24px var(--ui-font); }
+#queryHistoryRows .history-row p { margin: 0; color: var(--muted); }
+#queryHistoryRows .query-history-open {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  padding: 8px 0;
+}
+#queryRecordPanel :is(#queryRecordTitle, #queryRecordMeta, #queryRecordStatus) { margin: 8px 0; }
+#queryRecordPanel #queryRecordBody { margin-top: 24px; }
+@media (max-width: 840px) {
+  #queryHistoryRows .history-row > div { grid-template-columns: minmax(0, 1fr); }
+  #queryHistoryRows .history-row { padding: 16px 0; }
+}
+@media (max-width: 680px) {
+  #queryView .instant-submit > div { flex-basis: 100%; }
+  #queryView .instant-submit > div:has(#queryEstimate:empty):has(#instantPreview[hidden]) { display: none; }
+  #queryView #adminQuery { width: 100%; }
+  #queryView #adminSteamid { padding-inline: 16px; }
+  #queryView #instantLocked { padding-inline: 8px; }
+  #queryView #instantResults .instant-heading { gap: 8px; }
+  #queryView #instantResults { margin-top: 24px; }
+  #queryView #adminQueryResult { margin-top: 16px; }
+  :is(#queryView, #queryHistoryView) .query-result .query-part { gap: 4px 8px; }
+  :is(#queryView, #queryHistoryView) .query-result .query-part time { font-size: 14px; }
+}
+@media (max-width: 364px) {
+  :is(#queryView, #queryHistoryView) .query-result .query-part { grid-template-columns: minmax(0, 1fr) 24px; }
+  :is(#queryView, #queryHistoryView) .query-result .query-part time { grid-column: 1; }
+}

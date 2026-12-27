@@ -2,7 +2,6 @@
 <header class="workspace-header" id="workspaceNavigation" data-home="{{ url_for('index') }}">
   {% include '_workspace_header.html' %}
   <details class="account-menu" id="accountMenu"><summary><span id="navUsername">账号</span><svg class="ui-icon" aria-hidden="true"><use href="/static/ui/reicon.svg#chevron-down"/></svg></summary><div class="account-menu-body">
-    <p id="navAccountStatus" class="account-progress" role="status"></p>
     <section id="savedAccountSection" class="saved-account-section" aria-labelledby="savedAccountTitle" hidden>
       <h2 id="savedAccountTitle">切换账号</h2>
       <input id="savedAccountSearch" type="search" placeholder="搜索已登录账号" aria-label="搜索已登录账号" autocomplete="off" spellcheck="false" hidden><div id="savedAccounts"></div><p id="savedMatches" class="account-progress" role="status"></p>
@@ -10,13 +9,14 @@
     <button type="button" id="navSwitch" aria-haspopup="dialog">添加账号</button>
     <label class="theme-picker"><span>主题</span><select data-theme-selector aria-label="选择主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
     <button type="button" id="navPassword">修改密码</button>
-    <a id="homeLink" href="{{ url_for('index') }}">平台介绍</a>
+    <a id="homeLink" href="{{ url_for('index') }}">返回首页</a>
     <button type="button" id="navLogout">退出此浏览器的全部账号</button>
+    <p id="navAccountStatus" class="account-progress" role="status"></p>
     <p id="navError" role="alert"></p>
   </div></details>
 </header>
 <dialog id="switchAccountDialog" aria-labelledby="switchAccountTitle">
-  <form id="switchAccountForm" class="dialog-body">
+  <form id="switchAccountForm" class="dialog-body" method="post">
     <h3 id="switchAccountTitle">添加账号</h3>
     <p class="account-current">当前账号 · <span id="switchCurrentUser"></span></p>
     <label for="switchUsername">要登录的账号</label>

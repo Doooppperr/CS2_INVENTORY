@@ -8,31 +8,31 @@
       <div class="ops-heading">
         <h2 tabindex="-1" id="batchHeading">最近一次定时扫描</h2>
         <strong id="batchState" class="ops-state"></strong>
+        <button type="button" id="refreshBatch" class="ghost" title="刷新扫描进度" aria-label="刷新扫描进度">{{ icon('refresh') }}</button>
       </div>
       <p id="batchTimes" class="ops-times"></p>
       <dl id="batchTotals" class="batch-totals">
         <div><dt>目标数</dt><dd id="batchTotal"></dd></div>
         <div><dt>成功</dt><dd id="batchCompleted"></dd></div>
-        <div><dt>失败</dt><dd id="batchFailed"></dd></div>
+        <div>
+          <dt>失败</dt>
+          <dd><a id="batchFailures"><span id="batchFailed"></span>{{ icon('arrow-right') }}</a></dd>
+        </div>
         <div><dt>待完成</dt><dd id="batchPending"></dd></div>
       </dl>
       <p id="batchUnfinished" class="ops-times" hidden></p>
-      <div class="ops-actions">
-        <a id="batchFailures" hidden>查看失败目标</a>
-        <a id="overviewTargets" href="{{ url_for('application', view='admin', section='targets') }}">查看全部监控</a>
-      </div>
     </section>
     <dl class="ops-service">
       <div><dt>定时扫描（北京时间）</dt><dd id="overviewSchedule"></dd></div>
-      <div><dt>全部监控目标</dt><dd id="overviewTargetCount"></dd></div>
+      <div><dt>全部监控</dt><dd><a id="overviewTargets" href="{{ url_for('application', view='admin', section='targets') }}"><span id="overviewTargetCount"></span>{{ icon('arrow-right') }}</a></dd></div>
       <div id="overviewQueueSummary" hidden><dt>排队或执行中</dt><dd id="overviewQueue"></dd></div>
       <div>
-        <dt>续期码</dt>
-        <dd><a href="{{ url_for('application', view='admin', section='users', user_task='codes') }}"><span id="overviewCodes"></span> 个待使用</a></dd>
+        <dt>待使用续期码</dt>
+        <dd><a href="{{ url_for('application', view='admin', section='users', user_task='codes', code_status='unused') }}"><span id="overviewCodes"></span>{{ icon('arrow-right') }}</a></dd>
       </div>
     </dl>
     <details id="overviewDiagnostics" class="ops-diagnostics" hidden>
-      <summary>额度与运行详情 <span id="quotaState"></span></summary>
+      <summary>额度与运行详情 <span id="quotaState"></span>{{ icon('chevron-down') }}</summary>
       <dl id="overviewMetrics"></dl>
     </details>
   </div>

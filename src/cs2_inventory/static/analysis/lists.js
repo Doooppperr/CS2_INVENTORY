@@ -1,7 +1,8 @@
 import {
-  accountLink, briefDay, column, coverage, esc, fmt, icon, itemLink, locked, metricList,
+  accountLink, briefDay, column, coverage, empty, esc, fmt, icon, itemLink, locked, metricList,
   pager, pct, rowNumber, signed, table, timestamp
 } from './components.js';
+import {defaults, href} from './route.js';
 
 function drill(item, mode, count, label, day = '', people = null) {
   if (count == null) return '<span class="an-muted">—</span>';
@@ -27,14 +28,39 @@ function pinnedHeading(label) {
     </span></div></th>`;
 }
 
+function lastScanLink(data, state) {
+  // 接口返回范围内最近一条扫描的北京时间。只提供日期入口，当前统计仍按所选日期显示。
+  const date = data.updated_at?.slice(0, 10);
+  if (data.observed[0] || !date || date >= data.dates[0]) return '';
+  const sort = state.sort.includes('-') ? {sort: 'total', order: 'desc'} : {};
+  const url = href({...state, ...sort, date, page: 1});
+  return `<a data-route class="an-last-scan" href="${esc(url)}"
+    aria-label="查看最近有扫描记录的日期 ${esc(date)}">查看${esc(briefDay(date))}</a>`;
+}
+
+function matrixEmpty(data, state, action) {
+  if (!data.observed.some(Boolean)) {
+    const period = state.days === 1 ? briefDay(data.dates[0]) : '所选时间内';
+    return empty(period + '暂无扫描记录');
+  }
+  if (!data.compared.some(Boolean)) {
+    const {date, days, tag, q, lock} = state;
+    const url = href({...defaults('holdings'), date, days, tag, q, lock});
+    return `<p class="an-state">暂无可对比记录<a data-route href="${esc(url)}">查看持仓</a></p>`;
+  }
+  return empty(state.q || state.lock ? '没有匹配的记录' : '已对比的仓库没有' + action);
+}
+
 export function matrix(data, state) {
-  const action = state.dir === 'add' ? '新进黄锁' : '减仓';
+  const action = state.dir === 'add' ? '黄锁加仓' : '减仓';
   const firstDay = briefDay(data.dates[0]);
-  const metrics = metricList([
+  const totals = [
     [firstDay + action, fmt(data.today_total), true],
-    coverage(data, firstDay + '可比仓库'),
-    ['涉及饰品', fmt(data.total), false, '款']
-  ]);
+    coverage(data, firstDay + '可比仓库')
+  ];
+  if (data.compared.some(Boolean)) totals.push(['涉及饰品', fmt(data.total), false, '款']);
+  const metrics = metricList(totals, lastScanLink(data, state));
+  if (!data.rows.length) return metrics + matrixEmpty(data, state, action);
   const daily = data.dates.map((date, i) => column(
     state, date, briefDay(date), `${date} ${action} · ${fmt(data.compared[i])} / ${fmt(data.target_count)} 仓库可比`
   )).join('');
@@ -77,7 +103,7 @@ export function holdings(data, state) {
 export function warehouses(data, state) {
   const headers = `${pinnedHeading('大商')}
     ${column(state, 'holding', '持仓')}${column(state, 'types', '款数')}${column(state, 'locked', '黄锁')}
-    ${column(state, 'add', '新进黄锁')}${column(state, 'remove', '减仓')}${column(state, 'net', '净变化')}
+    ${column(state, 'add', '黄锁加仓')}${column(state, 'remove', '减仓')}${column(state, 'net', '净变化')}
     ${column(state, 'updated_at', '更新于')}`;
   const rows = data.rows.map((row, i) => `<tr>
     ${nameCell(data, i, accountLink(state, row))}

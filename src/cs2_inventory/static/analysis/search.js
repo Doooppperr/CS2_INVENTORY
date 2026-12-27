@@ -11,7 +11,7 @@ export function suggestions(data, state) {
 }
 
 // 选项只在当前输入框存活期间有效，避免慢请求覆盖后续输入。
-export function attachSearch(form, state, submitSearch) {
+export function attachSearch(form, state, submitSearch, lookup) {
   const input = form.elements.q;
   if (!input) return () => {};
   const list = form.querySelector('[role="listbox"]');
@@ -37,7 +37,13 @@ export function attachSearch(form, state, submitSearch) {
     input.removeAttribute('aria-activedescendant');
     cursor = -1;
   }
-  async function suggest(q) {
+  function select(options, index) {
+    cursor = index;
+    options.forEach((option, i) => option.setAttribute('aria-selected', String(i === cursor)));
+    input.setAttribute('aria-activedescendant', options[cursor].id);
+    options[cursor].scrollIntoView({block: 'nearest'});
+  }
+  async function suggest(q, previous) {
     const pending = request = new AbortController();
     try {
       const data = await get('holdings', {...range(state), q, per_page: 15}, pending.signal);
@@ -47,6 +53,11 @@ export function attachSearch(form, state, submitSearch) {
           href="${esc(toItem(state, item.item_key))}">
           <span>${esc(item.name)}</span><span>黄锁 ${fmt(item.locked)}</span></a>`
       ).join('') || empty('没有匹配的饰品'));
+      if (previous) {
+        const options = [...list.querySelectorAll('[role="option"]')];
+        const found = options.findIndex(option => option.href === previous);
+        if (found >= 0) select(options, found);
+      }
     } catch (error) {
       if (!pending.signal.aborted) show(empty('读取失败，请重新搜索'));
     }
@@ -70,6 +81,11 @@ export function attachSearch(form, state, submitSearch) {
     } else if (value) suggest(value);
   }, {signal});
   if (list) {
+    if (lookup?.q) {
+      input.value = lookup.q;
+      input.focus({preventScroll: true});
+      suggest(input.value.trim(), lookup.href);
+    }
     input.addEventListener('focus', changed, {signal});
     input.addEventListener('blur', event => {
       if (!list.contains(event.relatedTarget)) dismiss();
@@ -87,10 +103,7 @@ export function attachSearch(form, state, submitSearch) {
       if (!options.length) return;
       event.preventDefault();
       const last = options.length - 1;
-      cursor = event.key === 'ArrowDown' ? Math.min(last, cursor + 1) : cursor < 0 ? last : Math.max(0, cursor - 1);
-      options.forEach((option, index) => option.setAttribute('aria-selected', String(index === cursor)));
-      input.setAttribute('aria-activedescendant', options[cursor].id);
-      options[cursor].scrollIntoView({block: 'nearest'});
+      select(options, event.key === 'ArrowDown' ? Math.min(last, cursor + 1) : cursor < 0 ? last : Math.max(0, cursor - 1));
     }, {signal});
   }
   return () => { dismiss(); interactions.abort(); };

@@ -46,19 +46,24 @@
       admin = opts.admin;
       privileged = opts.privileged;
       const single = rows.length === 1 ? rows[0] : null;
+      const canMark = !admin || privileged || rows.every(x => x.mine);
       $('warehouseManageHeading').textContent = single ? single.name : `已选 ${rows.length} 个仓库`;
       const tools = [];
       if (admin && privileged && rows.some(x => !x.mine)) tools.push(action('subscribe', '加入我的监控'));
       if (single && (!admin || single.mine)) tools.push(action('remark', '编辑我的备注'));
-      for (const [key, label] of [['pinned', '置顶'], ['favorite', '收藏']]) {
-        const all = rows.every(x => x.marks[key]);
-        tools.push(action(key, (all ? '取消' : '') + label));
+      $('warehouseTagForm').hidden = !canMark;
+      if (canMark) {
+        for (const [key, label] of [['pinned', '置顶'], ['favorite', '收藏']]) {
+          const all = rows.every(x => x.marks[key]);
+          tools.push(action(key, (all ? '取消' : '') + label));
+        }
       }
       if (privileged) {
         tools.push(action('plan', '扫描频率'));
         if (single) tools.push(action('results', '加扫记录'), action('scan', '立即扫描'));
       }
       actionBar.innerHTML = tools.join('');
+      actionBar.hidden = !tools.length;
       $('warehouseRemoval').innerHTML = single ? action('remove', admin ? '删除全站目标' : '取消监控') : '';
       tagField.value = '';
       const labels = [...new Set(rows.flatMap(x => x.marks.tags))].sort();

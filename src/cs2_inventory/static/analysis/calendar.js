@@ -10,7 +10,7 @@ function calendarDay(row, date, day, inventory, today) {
   }
   const activity = row.add + row.remove + row.unlocked_add + row.released;
   if (activity > 0) classes.push('an-active-day');
-  const label = `${date}，净变化 ${signed(row.net)}，新进黄锁 ${fmt(row.add)}，减仓 ${fmt(row.remove)}，`
+  const label = `${date}，净变化 ${signed(row.net)}，黄锁加仓 ${fmt(row.add)}，减仓 ${fmt(row.remove)}，`
     + `非锁新增 ${fmt(row.unlocked_add)}，解锁 ${fmt(row.released)}`;
   const items = inventory ? row.items?.slice(0, 3).map(item =>
     `<span class="an-calendar-item"><span>${esc(item.name)}</span><span>${signed(item.net)}</span></span>`

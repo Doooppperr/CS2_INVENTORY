@@ -71,8 +71,29 @@
   gap: 8px;
 }
 #inventoryAnalysis .an-overflow .an-order { font-weight: 400; color: var(--an-muted); }
-#inventoryAnalysis .an-overflow .an-pinned-title { padding-left: 44px; }
-#inventoryAnalysis .an-scroll-keys { display: none; }
+#inventoryAnalysis .an-overflow .an-pinned-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 44px;
+  gap: 4px;
+}
+#inventoryAnalysis .an-scroll-keys { display: inline-flex; }
+#inventoryAnalysis .an-scroll-keys button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  color: var(--an-accent);
+}
+#inventoryAnalysis .an-scroll-keys button:disabled {
+  color: var(--an-muted);
+  opacity: .32;
+  cursor: default;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  #inventoryAnalysis .an-overflow:not(:hover, :focus-within) .an-scroll-keys { opacity: 0; }
+}
 #inventoryAnalysis .an-overflow a { display: inline-block; overflow-wrap: anywhere; }
 #inventoryAnalysis .an-overflow a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 #inventoryAnalysis .an-overflow .an-sort {
@@ -85,7 +106,7 @@
   font-weight: 500;
 }
 #inventoryAnalysis .an-sort .ui-icon { position: absolute; left: 0; opacity: 0; }
-#inventoryAnalysis th[aria-sort] .an-sort { color: var(--an-text); font-weight: 600; }
+#inventoryAnalysis th[aria-sort] .an-sort { color: var(--an-text); font-weight: 500; }
 #inventoryAnalysis th[aria-sort] .ui-icon,
 #inventoryAnalysis .an-sort:is(:hover, :focus-visible) .ui-icon { opacity: 1; }
 #inventoryAnalysis .an-overflow .an-number {
@@ -104,7 +125,7 @@
 #inventoryAnalysis .an-matrix .an-emphasis { font-size: 16px; }
 #inventoryAnalysis .an-overflow.an-matrix th { padding-inline: 8px; }
 #inventoryAnalysis .an-matrix th:first-child { min-width: 224px; width: 24%; }
-#inventoryAnalysis .an-matrix td:nth-last-child(3) .an-number { font-weight: 600; color: var(--an-accent); }
+#inventoryAnalysis .an-matrix td:nth-last-child(3) .an-number { font-weight: 500; color: var(--an-accent); }
 #inventoryAnalysis .an-positions :is(td, th):last-child { text-align: left; padding-left: 28px; }
 #inventoryAnalysis .an-top-five {
   min-width: 224px;
@@ -140,11 +161,10 @@
 #inventoryAnalysis .an-pager a[aria-current] {
   background: var(--an-control);
   color: var(--an-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 #inventoryAnalysis .an-pager a[aria-disabled] { opacity: .4; }
 @media (max-width: 760px) {
-  #inventoryAnalysis .an-overflow { scroll-padding-left: 148px; }
   #inventoryAnalysis .an-overflow :is(th, td) { padding-inline: 8px; }
   #inventoryAnalysis .an-overflow.an-positions :is(td, th):last-child { padding-left: 12px; }
   #inventoryAnalysis .an-overflow th:first-child,
@@ -156,28 +176,19 @@
   }
   #inventoryAnalysis .an-overflow .an-name { display: block; }
   #inventoryAnalysis .an-overflow .an-order { display: none; }
-  #inventoryAnalysis .an-overflow .an-pinned-title {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-left: 0;
-    gap: 4px;
-  }
-  #inventoryAnalysis .an-scroll-keys { display: inline-flex; }
-  #inventoryAnalysis .an-scroll-keys button {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 40px;
-    color: var(--an-accent);
-  }
-  #inventoryAnalysis .an-scroll-keys button:disabled {
-    color: var(--an-muted);
-    opacity: .32;
-    cursor: default;
-  }
+  #inventoryAnalysis .an-overflow .an-pinned-title { padding-left: 0; }
   #inventoryAnalysis .an-overflow.an-matrix .an-emphasis { font-size: 14px; }
   #inventoryAnalysis .an-overflow .an-top-five { grid-template-columns: 1fr; min-width: 144px; }
   #inventoryAnalysis .an-pager { gap: 4px; }
   #inventoryAnalysis .an-pager a { min-width: 32px; padding-inline: 4px; }
+}
+@media (min-width: 360px) and (max-width: 760px) {
+  /* 前五持仓在固定列右侧排两列，避免屏外的五行名称撑高整张表。 */
+  #inventoryAnalysis .an-overflow .an-top-five {
+    width: min(320px, calc(var(--an-free-width, 60vw) - 20px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #inventoryAnalysis .an-top-five > span { gap: 4px; }
+  #inventoryAnalysis .an-top-five a { white-space: normal; }
 }

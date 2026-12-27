@@ -59,8 +59,13 @@
       <input id="warehouseResultQuery" type="search" placeholder="搜索饰品" aria-label="搜索加扫饰品">
       <label><input type="checkbox" id="warehouseResultLocked">只看黄锁</label>
     </div>
-    <p id="warehouseResultSummary" role="status"></p>
-    <div id="warehouseResultList"></div>
-    <button class="ghost" id="warehouseResultMore" type="button" hidden>显示更多</button>
+    <div class="warehouse-result-summary">
+      <p id="warehouseResultSummary" role="status"></p>
+      <button class="ghost" type="button" id="warehouseResultReset" hidden>清除筛选</button>
+    </div>
+    <div id="warehouseResultScroll" role="region" aria-label="加扫物品" tabindex="0">
+      <div id="warehouseResultList"></div>
+      <button class="ghost" id="warehouseResultMore" type="button" hidden>显示更多</button>
+    </div>
   </div>
 </dialog>

@@ -3,14 +3,29 @@
   function labelRows(container) {
     const headers=[...container.querySelectorAll('thead th')];
     for (const th of headers) th.scope='col';
+    const chevron = document.getElementById('adminChevron');
     for (const tr of container.querySelectorAll('tbody tr')) {
-      [...tr.cells].forEach((cell,i)=>{
+      if (container.id==='activationCodes') {
+        // 小屏隐藏表头，单列限额数字保留字段名。
         const label=document.createElement('span');
         label.className='admin-field-label';
         label.setAttribute('aria-hidden','true');
-        label.textContent=headers[i].textContent;
-        cell.prepend(label);
-      });
+        label.textContent=headers[2].textContent;
+        tr.cells[2].prepend(label);
+        continue;
+      }
+      const identity=tr.cells[0].querySelector('small');
+      const status=tr.querySelector('.entitlement-tag');
+      if (identity && status) {
+        const [kind,current] = identity.textContent.split(' · ');
+        if (kind===status.textContent || kind==='客户') {
+          if (current) identity.textContent=current;
+          else identity.remove();
+        }
+      }
+      for (const summary of tr.querySelectorAll('details summary')) {
+        summary.append(chevron.content.cloneNode(true));
+      }
     }
   }
   function bindFilter(prefix,initial,onSearch,onDraft) {
@@ -63,7 +78,9 @@
     const text=document.getElementById('createdCode'),copy=document.getElementById('copyCreatedCode'),feedback=document.getElementById('copyCodeStatus');
     const password=document.getElementById('newPassword'),visibility=document.getElementById('showInitialPassword');
     function mask(reveal){
-      password.type=reveal?'text':'password';visibility.setAttribute('aria-pressed',String(reveal));visibility.textContent=reveal?'隐藏密码':'显示密码';
+      password.type=reveal?'text':'password';
+      visibility.setAttribute('aria-pressed',String(reveal));
+      visibility.title=reveal?'隐藏初始密码':'显示初始密码';
     }
     visibility.onclick=()=>mask(password.type==='password');
     const tasks=[...document.querySelectorAll('[data-admin-user-task]')];
@@ -72,6 +89,7 @@
       for(const btn of tasks)btn.setAttribute('aria-pressed',String(task===btn.dataset.adminUserTask));
       for(const pane of document.querySelectorAll('[data-user-panel]'))pane.hidden=pane.dataset.userPanel!==task;
       if(task!=='create')mask(false);
+      else if(document.activeElement?.dataset.adminUserTask==='create')byId('newUsername').focus();
       if(task!=='codes'){text.textContent='';document.getElementById('issuedCodePanel').hidden=true;feedback.textContent='';}
     }
     copy.onclick=async()=>{

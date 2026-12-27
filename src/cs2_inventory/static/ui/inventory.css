@@ -1,207 +1,160 @@
-/* The warehouse owns its rows and filters. Only the subscription feedback remains here. */
-#monitorView #message:not(:empty) { margin: 0 0 24px; overflow-wrap: anywhere; }
-#monitorView .monitor-empty { display: grid; justify-items: center; gap: 16px; padding: 48px 8px; }
-#monitorView .monitor-empty strong { font-weight: 500; }
-#monitorView .warehouse-bulk button.ghost { min-height: 44px; }
+/* 监控和库存共享全站配色，金色仅用于黄锁和当前选择。 */
+#monitorView #message:not(:empty) { margin:0 0 24px; overflow-wrap:anywhere; }
+:is(#monitorView,#adminTargetsPage) .monitor-empty {
+  display:grid; justify-items:center; gap:16px; padding:48px 8px; color:var(--muted);
+}
+.monitor-empty strong { font-weight:500; }
+#monitorView .warehouse-bulk button.ghost { min-height:44px; }
 
-/* One summary with a contextual return action for historical snapshots. */
-#detailView .detail-head { display: flex; align-items: stretch; flex-direction: column; gap: 4px; }
-#detailView .detail-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-#detailView .detail-actions :is(#deleteMonitor, #backDetail) {
-  min-height: 44px;
-  font-size: 14px;
-  background: transparent;
-  border: 0;
-  padding: 8px 0;
-  color: var(--accent);
+#detailView { max-width:1040px; margin-inline:auto; }
+#detailView .detail-head { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+#detailView .detail-actions, #detailView .detail-identity {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px;
 }
-#detailView .detail-actions #deleteMonitor { color: var(--muted); }
-#detailView .detail-actions button:hover { text-decoration: underline; text-underline-offset: 4px; }
-#detailView .detail-head h2 { margin: 12px 0 0; font: 600 18px/1.5 var(--ui-font); }
-#detailView #detailMeta { margin: 0; font-size: 14px; }
-#detailView #detailQuality { padding: 0; margin: 4px 0 0; border: 0; background: transparent; color: inherit; }
-#detailQuality summary, #compareContent summary { color: var(--muted); }
+#detailView .detail-actions button {
+  display:inline-flex; align-items:center; gap:4px; min-height:44px; padding:8px 0;
+  background:transparent; border:0; color:var(--muted); font:500 14px/1.5 var(--ui-font);
+}
+#detailView .detail-actions #backDetail { margin-right:auto; color:var(--text); }
+#detailView .detail-actions button:hover { color:var(--text); text-decoration:underline; text-underline-offset:4px; }
+#detailView .detail-head h2 { margin:0; font:600 18px/1.5 var(--ui-font); overflow-wrap:anywhere; }
+#detailView #detailMeta { margin:0; color:var(--muted); font:400 14px/1.5 var(--ui-font); }
+#detailView #detailMeta:empty { display:none; }
+#detailView #detailQuality { padding:0; margin:32px 0 0; border:0; background:none; color:inherit; }
+#detailView #detailQuality summary, #compareContent summary { color:var(--muted); }
+#detailView #detailProgress { margin:16px 0; color:var(--accent); }
 #detailView #historicalContext {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 16px 0;
-  padding: 12px 16px;
-  border: 0;
-  background: var(--accent-wash);
-  border-radius: 12px;
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:8px 16px; margin:16px 0; padding:0; color:var(--accent); border:0; background:none;
 }
-#historicalContext > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-#detailView #currentInventory { padding: 8px 12px; min-height: 44px; background: var(--panel); font-size: 14px; }
+#historicalContext > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
+#detailView #currentInventory { padding:8px 12px; min-height:44px; background:var(--panel2); font-size:14px; }
 #detailView .detail-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(184px, 1.25fr);
-  gap: 24px;
-  margin: 24px 0 32px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(264px,1.25fr);
+  align-items:start; gap:24px; margin:32px 0;
 }
 #detailView .detail-stats .stat {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:24px minmax(28px,auto);
+  align-content:start; gap:8px; min-width:0; padding:0; background:none; border:0; border-radius:0;
 }
-#detailView .detail-stats .stat span { font-size: 14px; color: var(--muted); }
-#detailView .detail-stats .stat b { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.5; }
-#detailView .detail-stats #detailTime { font-weight: 500; line-height: 1.9; }
-#detailView .detail-stats #detailProtected { color: var(--accent); }
-#detailView .tabs, #detailView #compareSwitch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 0 24px;
+#detailView .detail-stats .stat :is(span,label) {
+  display:flex; align-items:center; gap:4px; margin:0; font:400 14px/1.5 var(--ui-font); color:var(--muted);
 }
-#detailView :is(.tabs, .compare-switch) button {
-  color: var(--muted);
-  background: transparent;
-  padding: 8px 16px;
-  font-size: 14px;
-}
-#detailView :is(.tabs, .compare-switch) button:is(:hover, .active, [aria-pressed=true]) {
-  color: var(--text);
-  background: var(--panel2);
-  border-color: transparent;
-}
-#detailView #detailChanges { padding: 0; background: transparent; border: 0; }
-#detailView .section-title { margin: 0; align-items: center; gap: 12px; flex-direction: row; flex-wrap: wrap; }
-#detailChanges .section-title .meta { display: none; }
-#detailView #compareSwitch { margin: 0; }
-#detailInventory {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px 24px;
-}
-#detailInventory :is(.detail-filterbar, .inventory-results-bar) {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0;
-}
-#detailInventory .search-wrap { flex: 1 1 220px; min-width: 0; max-width: 416px; }
-#detailInventory .detail-filterbar label {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 8px;
-  color: var(--text);
-  margin: 0;
-  cursor: pointer;
-}
-#detailInventory #protectedOnly { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); }
-#detailInventory #itemResultMeta { font-size: 14px; margin: 0 auto 0 0; }
-#detailInventory #itemSort { width: auto; }
-#detailInventory #itemRows, #detailInventory #itemMore { grid-column: 1 / -1; }
-#detailInventory #itemMore { margin: 8px auto; }
-#detailInventory #itemRows h4 {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  font-size: 16px;
-  font-weight: 500;
-  margin: 24px 0 8px;
-}
-#detailView .items { border: 0; }
-:is(#detailView, #queryView, #queryHistoryView) .item-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-  align-items: center;
-  margin: 0;
-  padding: 16px 0;
-  background: transparent;
-  color: var(--text);
-  border: 0;
-  border-bottom: 1px solid var(--row-border);
-  border-radius: 0;
-  box-shadow: none;
-  font-size: 14px;
-}
-#detailView .item-row .item-name { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text); }
-#detailView .item-row .qty { color: var(--text); font-weight: 500; text-align: right; }
-#detailView .protected-badge, #detailView .diff-badge {
-  display: inline;
-  padding: 0;
-  margin: 0;
-  color: var(--accent);
-  background: transparent;
-  border: 0;
-  font-size: 14px;
-  font-weight: 400;
-  text-align: left;
-  white-space: normal;
-}
-#detailView .diff-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
-#detailView .item-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-:is(#detailHistory, #queryHistoryRows) .history-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--row-border);
-}
-:is(#detailHistory, #queryHistoryRows) .history-row > div { min-width: 0; }
-:is(#detailHistory, #queryHistoryRows) .history-row p { margin: 4px 0; color: var(--muted); }
-:is(#detailHistory, #queryHistoryRows) .history-row > :last-child { flex: none; }
-@media (max-width: 1000px) {
-  #detailInventory { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-}
-@media (max-width: 680px) {
-  #detailView .detail-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 20px 0; gap: 16px 8px; }
-  #detailView .detail-stats .stat { gap: 4px; }
-  #detailView .detail-stats .stat:last-child {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
-    padding: 0;
-  }
-  #detailView .detail-stats .stat:last-child b { line-height: 1.5; }
-  #detailView .tabs { margin: 0 0 16px; }
-  #detailView .tabs button { flex: 1 1 auto; padding-inline: 8px; }
-  #detailInventory .search-wrap { max-width: none; }
-  #detailInventory .detail-filterbar { gap: 4px 12px; }
-  #detailInventory .inventory-results-bar { gap: 8px 12px; }
-  #detailView .diff-row { grid-template-columns: minmax(0, 1fr) auto; }
-  #detailView .diff-row .diff-badge { grid-column: 1 / -1; }
-}
-
+#detailView .detail-stats .stat b { margin:0; font:600 18px/28px var(--ui-font); color:var(--text); }
+#detailView .detail-stats #detailTime { font:500 14px/28px var(--ui-font); }
+#detailView .detail-stats #detailProtected, #detailView .detail-stats .protected-stat span { color:var(--accent); }
 #detailView #inventoryRound {
-  width: 100%;
-  max-width: 272px;
-  min-width: 0;
-  min-height: 32px;
-  padding: 4px 24px 4px 0;
-  background-color: transparent;
-  border: 0;
-  font: 500 14px/24px var(--ui-font);
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  width:100%; max-width:264px; min-width:0; min-height:28px; padding:0 8px 0 0;
+  background:transparent; border:0; font:500 14px/28px var(--ui-font);
+  color:var(--text); font-variant-numeric:tabular-nums; cursor:pointer;
 }
-#detailView #inventoryRound option { background: var(--panel); color: var(--text); }
-#detailView :is(#inventoryRound, #detailTime)[hidden] { display: none; }
-#detailChanges .section-title { margin-top: 0; gap: 16px; flex-wrap: wrap; }
-#detailChanges .comparison-totals { display: flex; gap: 8px 32px; flex-wrap: wrap; margin: 16px 0 24px; }
-#detailChanges .comparison-totals b { font-weight: 500; color: var(--text); }
-@media (max-width: 880px) {
-  #detailView .detail-stats:has(#inventoryRound:not([hidden])) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+#detailView #inventoryRound option { background:var(--panel); color:var(--text); }
+#detailView #inventoryRound:disabled { appearance:none; opacity:1; cursor:default; }
+#detailData[aria-busy=true] :is(#historicalDate,#itemResultMeta,#itemRows,#itemMore) { visibility:hidden; }
+#detailView .tabs, #detailView #compareSwitch {
+  display:flex; flex-wrap:wrap; gap:8px; margin:0 0 24px;
+}
+#detailView :is(.tabs,.compare-switch) button {
+  color:var(--muted); background:transparent; padding:8px 16px; font-size:14px;
+}
+#detailView :is(.tabs,.compare-switch) button:is(:hover,[aria-pressed=true]) {
+  color:var(--text); background:var(--panel2); border-color:transparent;
+}
+#detailView #detailChanges { padding:0; background:none; border:0; }
+#detailView .section-title { display:block; margin:0; }
+#detailView #compareSwitch { margin:0; }
+#detailChanges .comparison-totals {
+  display:flex; gap:8px 32px; flex-wrap:wrap; margin:32px 0 24px; color:var(--muted);
+}
+#detailChanges .comparison-totals b { font-weight:500; color:var(--text); }
+#detailChanges .comparison-totals em { font-style:normal; color:var(--accent); margin-left:8px; }
+
+#detailInventory {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px 24px;
+}
+#detailInventory :is(.detail-filterbar,.inventory-results-bar) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin:0;
+}
+#detailInventory .search-wrap {
+  position:relative; display:flex; align-items:center; flex:1 1 216px; margin:0;
+  min-width:0; max-width:480px; color:var(--muted);
+}
+#detailInventory .search-wrap .ui-icon { position:absolute; left:12px; z-index:1; }
+#detailInventory #itemSearch { width:100%; padding-left:44px; }
+#detailInventory .detail-filterbar .detail-locked {
+  display:flex; align-items:center; min-height:44px; gap:8px; color:var(--text);
+  margin:0; cursor:pointer; font-weight:400; white-space:nowrap;
+}
+#detailInventory .detail-locked:has(:checked) { color:var(--accent); }
+#detailInventory #protectedOnly {
+  width:16px; height:16px; min-height:16px; margin:0; padding:0; accent-color:var(--accent); cursor:pointer;
+}
+#detailInventory #itemResultMeta { font-size:14px; margin:0 auto 0 0; font-variant-numeric:tabular-nums; }
+#detailInventory #clearItemFilters {
+  padding:8px 0; min-height:44px; background:none; color:var(--muted); white-space:nowrap;
+}
+#detailInventory #clearItemFilters:is(:hover,:focus-visible) { color:var(--text); text-decoration:underline; text-underline-offset:4px; }
+#detailInventory #itemSort { width:auto; cursor:pointer; }
+#detailInventory #itemRows, #detailInventory #itemMore { grid-column:1/-1; }
+#detailInventory #itemMore { margin:8px auto; }
+#detailInventory .inventory-group + .inventory-group { margin-top:32px; }
+#detailView .items { display:block; border:0; }
+:is(#detailView,#queryView,#queryHistoryView) .item-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; align-items:center;
+  margin:0; padding:16px 0; background:transparent; color:var(--text);
+  border:0; border-radius:0; box-shadow:none; font-size:14px;
+}
+#detailInventory .item-columns {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(80px,12%);
+  align-items:center; gap:8px 24px; font:400 14px/1.5 var(--ui-font);
+}
+#detailInventory .is-combined .item-columns { grid-template-columns:minmax(0,1fr) repeat(2,minmax(80px,12%)); }
+#detailInventory .item-heading { margin:4px 0; padding:8px 0; color:var(--muted); }
+#detailInventory .item-heading > span { text-align:right; }
+#detailInventory .item-heading h4 {
+  display:flex; align-items:baseline; gap:4px 16px; flex-wrap:wrap; margin:0;
+  font:400 14px/1.5 var(--ui-font); color:var(--muted);
+}
+#detailView .item-row .item-name { display:block; overflow-wrap:anywhere; min-width:0; color:var(--text); }
+#detailView .item-row .qty { color:var(--text); font-weight:500; text-align:right; white-space:nowrap; }
+#detailInventory .item-row .locked-qty { font-weight:500; color:var(--muted); text-align:right; }
+#detailInventory .protected-item .locked-qty, #detailInventory .item-heading .locked-qty { color:var(--accent); }
+#detailView .diff-badge { color:var(--accent); padding:0; background:none; border:0; font:400 14px/1.5 var(--ui-font); }
+#detailView .diff-row { grid-template-columns:80px minmax(0,1fr) auto; }
+#detailView .item-row:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+#detailView :is(.item-row,.history-row):hover { background:var(--hover); }
+:is(#detailHistory,#queryHistoryRows) .history-row {
+  display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 0;
+  border:0; overflow-wrap:anywhere;
+}
+:is(#detailHistory,#queryHistoryRows) .history-row > div { min-width:0; }
+:is(#detailHistory,#queryHistoryRows) .history-row p { margin:4px 0; color:var(--muted); }
+:is(#detailHistory,#queryHistoryRows) .history-row > :last-child { flex:none; }
+#detailHistory .history-row p { display:flex; flex-wrap:wrap; gap:4px 16px; }
+#detailHistory .history-locked { color:var(--accent); }
+
+@media (max-width:1040px) {
+  #detailInventory { grid-template-columns:minmax(0,1fr); gap:8px; }
+}
+@media (max-width:720px) {
+  #detailView .detail-identity { gap:4px 12px; }
+  /* 当前快照的完整时间已在下方库存时间中显示。 */
+  #detailView #historicalDate { display:none; }
+  #detailView .detail-stats { grid-template-columns:repeat(3,minmax(0,1fr)); margin:24px 0; gap:16px 8px; }
+  #detailView .detail-stats .stat { gap:4px; }
+  #detailView .detail-stats .stat:last-child {
+    grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px;
   }
-  #detailView .stat:has(#inventoryRound:not([hidden])) { grid-column: 1/-1; }
+  #detailView .detail-stats #inventoryRound { flex:1 1 216px; max-width:288px; min-height:36px; }
+  #detailView .tabs { margin:0 0 16px; gap:4px; }
+  #detailView .tabs button { flex:1 1 auto; padding-inline:8px; }
+  #detailInventory .search-wrap { flex-basis:100%; max-width:none; }
+  #detailInventory .detail-filterbar { gap:8px 12px; justify-content:space-between; }
+  #detailInventory .inventory-results-bar { gap:4px 12px; }
+  #detailInventory .item-heading { margin:0; }
+  #detailInventory .item-columns { gap:8px 12px; grid-template-columns:minmax(0,1fr) minmax(64px,20%); }
+  #detailInventory .is-combined .item-columns { grid-template-columns:minmax(0,1fr) 48px minmax(64px,20%); }
+  #detailView .diff-row { grid-template-columns:minmax(0,1fr) auto; }
+  #detailView .diff-row .diff-badge { grid-column:1/-1; }
+  #detailChanges .comparison-totals { margin:16px 0; }
 }

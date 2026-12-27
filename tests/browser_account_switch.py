@@ -70,7 +70,7 @@ def run(channel):
                 first.locator('#switchPassword').fill('browser-test-password')
                 first.locator('#switchAccountSubmit').click()
                 for tab in (first, second):
-                    expect(tab).to_have_url(re.compile(rf'^{re.escape(home)}/app/dashboard(?:\?|$)'))
+                    expect(tab).to_have_url(re.compile(rf'^{re.escape(home)}/app\?view=monitors(?:&|$)'))
                     expect(tab.locator('#navUsername')).to_have_text('beta')
                     tab.locator('[data-workspace="monitors"]').click()
                     expect(tab.locator('#monitorList')).to_contain_text('beta的目标')

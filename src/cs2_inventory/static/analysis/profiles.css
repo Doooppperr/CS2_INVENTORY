@@ -12,8 +12,8 @@
   overflow-wrap: anywhere;
 }
 #inventoryAnalysis .an-profile-head time { color: var(--an-muted); }
-#inventoryAnalysis .an-profile-head .an-open-inventory {
-  margin-left: auto;
+#inventoryAnalysis .an-profile-head [data-feed-link] { margin-left: auto; }
+#inventoryAnalysis .an-profile-head :is(.an-open-inventory,[data-feed-link]) {
   color: var(--an-accent);
   font-weight: 500;
   padding-block: 8px;
@@ -125,7 +125,7 @@
   opacity: 1;
 }
 #inventoryAnalysis .an-calendar .an-date.an-active-day { background: var(--an-hover); color: var(--an-text); }
-#inventoryAnalysis .an-calendar .an-date.an-current .an-day { font-weight: 600; color: var(--an-accent); }
+#inventoryAnalysis .an-calendar .an-date.an-current .an-day { font-weight: 500; color: var(--an-accent); }
 #inventoryAnalysis .an-calendar .an-active-day:is(:hover, :focus-visible) { background: var(--an-active); }
 #inventoryAnalysis .an-calendar .an-date:disabled { cursor: default; }
 #inventoryAnalysis .an-calendar .an-net { font-size: 16px; font-weight: 500; text-align: right; }

@@ -1,110 +1,138 @@
-"""保护新增卡片的桌面、移动端及明暗主题布局回归。
+"""Chrome 实测 1 日、7 日黄锁新增的布局、范围与零值语义。
 
-需安装 playwright 并准备 Chromium，或通过 --channel msedge 指定本机浏览器。
-可通过 --root 指定待验证源码副本。
+python tests/browser_protected_growth.py --channel chrome [--screenshots DIR]
 """
-import argparse
-import unittest
-from pathlib import Path
+
 from urllib.parse import parse_qs, urlsplit
 
-from flask import Flask, render_template
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
-parser.add_argument('--channel', default=None)
-args, rest = parser.parse_known_args()
-ROOT = args.root.resolve()
+if __package__:
+    from .browser_inventory_scroll import (
+        ORIGIN,
+        PAGE_SIZE,
+        STAMP,
+        WarehouseBrowserCase,
+        row,
+        run_case,
+    )
+else:
+    from browser_inventory_scroll import (
+        ORIGIN,
+        PAGE_SIZE,
+        STAMP,
+        WarehouseBrowserCase,
+        row,
+        run_case,
+    )
 
 
-class ProtectedGrowthBrowserTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(channel=args.channel)
-        app = Flask(__name__, template_folder=str(ROOT / 'src/cs2_inventory/templates'),
-                    static_folder=str(ROOT / 'src/cs2_inventory/static'))
-        for endpoint, path in [('index', '/'), ('application', '/app'), ('dashboard_page', '/app/dashboard')]:
-            app.add_url_rule(path, endpoint=endpoint, view_func=lambda: '')
-        app.config['INVENTORY_CREDITS_PER_REQUEST'] = 3
-        with app.test_request_context('/'):
-            cls.html = render_template('index.html', credits_per_request=3)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
-
-    def setUp(self):
-        self.context = self.browser.new_context(viewport={'width': 1280, 'height': 800})
-        self.context.route('http://inventory.test/**', self.route)
-        self.page = self.context.new_page()
-        self.errors = []
-        self.page.on('pageerror', lambda error: self.errors.append(str(error)))
-        self.requests = []
-        self.user_id = 7
-
-    def tearDown(self):
-        self.context.close()
-        self.assertEqual(self.errors, [])
-
+class ProtectedGrowthBrowserTests(WarehouseBrowserCase):
     def route(self, route):
         url = urlsplit(route.request.url)
-        path = url.path
-        if path.startswith('/static/'):
-            file = ROOT / 'src/cs2_inventory/static' / Path(path).name
-            route.fulfill(path=str(file))
-            return
-        if not path.startswith('/api/'):
-            route.fulfill(body=self.html, content_type='text/html')
-            return
-        self.requests.append(url.path + '?' + url.query)
-        entitlement = {'status': 'internal', 'kind': 'internal', 'monitor_count': 90,
-                       'monitor_limit': None, 'can_add_monitor': True}
-        items = [{'id': n, 'steamid': str(76561198000000000 + n), 'label': f'测试玩家 {n}',
-                  'persona_name': f'测试玩家 {n}', 'scan_status': 'ready', 'subscriber_count': 1,
-                  'inventory_sections': {'protected': {'total_items': 28, 'updated_at': '2026-10-23T13:44:11+08:00'}, 'other': {'total_items': 122, 'updated_at': '2026-10-23T13:44:11+08:00'}},
-                  'protected_additions': ({'7': 12, '1': 3} if n == 1 else {'7': 0, '1': None}),
-                  'total_items': 150, 'item_types': 48, 'last_complete_snapshot_at': '2026-10-23T13:44:11+08:00'} for n in range(1, 31)]
-        if path == '/api/bootstrap':
-            data = {'csrf_token': 'test', 'user': {'id': self.user_id, 'username': '测试账号',
-                    'role': 'admin', 'can_query_inventory': True,
-                    'can_view_inventory_diagnostics': False, 'entitlement': entitlement}}
-        elif path == '/api/auth/accounts':
-            data = {'current_id': self.user_id, 'accounts': [{'id': self.user_id, 'username': '测试账号'}]}
-        elif path in ['/api/monitors', '/api/admin/targets']:
-            data = {'page': int(parse_qs(url.query).get('page', ['1'])[0]), 'pages': 3,
-                    'total': 90, 'items': items, 'entitlement': entitlement}
-        elif path.endswith('/compare'):
-            data = {}
-        elif path.startswith('/api/monitors/'):
-            data = {'monitor': {'label': '测试玩家', 'scan_status': 'ready'}, 'total_items': 13,
-                    'inventory_sections': {'protected': {'total_items': 5, 'items': []}}}
-        else:
-            data = {}
-        route.fulfill(json=data)
+        if not url.path.endswith("/protected-additions"):
+            return super().route(route)
+        target = int(url.path.split("/")[-2])
+        days = parse_qs(url.query)["days"][0]
+        count = row(target)["protected_additions"][days]
+        route.fulfill(
+            json={
+                "state": "no_baseline" if count is None else "ready",
+                "total": count,
+                "items": [{"name": "测试饰品", "count": count}] if count else [],
+                "baseline_at": None
+                if count is None
+                else f"2026-10-{23 - int(days)}T13:44:11+08:00",
+                "observed_at": STAMP,
+            }
+        )
+
+    def open_warehouse(self, width, theme):
+        self.page.set_viewport_size({"width": width, "height": 960})
+        self.page.goto(f"{ORIGIN}/app?view=monitors")
+        rows = self.page.locator("#monitorList article.warehouse-row")
+        expect(rows).to_have_count(PAGE_SIZE)
+        menu = self.page.locator("#accountMenu")
+        menu.locator("summary").click()
+        menu.locator("[data-theme-selector]").select_option(theme)
+        expect(self.page.locator("html")).to_have_attribute("data-theme", theme)
+        if menu.get_attribute("open") is not None:
+            menu.locator("summary").click()
+        self.page.evaluate("document.fonts.ready")
+        return rows
+
+    def check_row(self, warehouse, values, phone):
+        expect(warehouse.locator(".locked-open strong")).to_have_text("28")
+        expect(warehouse.locator(".stock-open strong")).to_have_text("150")
+        for days, shown in zip((1, 7), values, strict=True):
+            button = warehouse.locator(f'[data-growth-days="{days}"]')
+            expect(button).to_be_visible()
+            expect(button.locator("b")).to_have_text(shown)
+            expect(button).to_have_accessible_name(
+                f"{days}日内新增 {shown.removeprefix('+')}"
+            )
+            if phone:
+                expect(button.locator("span")).to_be_visible()
+                expect(button.locator("span")).to_have_text(f"{days} 日新增")
+        # 用实际渲染矩形逐列检查。桌面端列名在表头，手机端每行自带列名。
+        bounds = warehouse.evaluate("""el => {
+            const row = el.getBoundingClientRect();
+            const columns = [...el.querySelectorAll('.warehouse-count, [data-growth-days]')];
+            return columns.map(column => {
+                const r = column.getBoundingClientRect();
+                const value = column.querySelector('strong,b').getBoundingClientRect();
+                return {left:r.left, right:r.right, top:value.top,
+                        overflow:column.scrollWidth > column.clientWidth + 1,
+                        inside:r.left >= row.left-1 && r.right <= row.right+1 &&
+                            value.left >= r.left-1 && value.right <= r.right+1 &&
+                            value.top >= row.top-1 && value.bottom <= row.bottom+1};
+            });
+        }""")
+        self.assertEqual(len(bounds), 4)
+        for i, cell in enumerate(bounds):
+            self.assertFalse(cell["overflow"], bounds)
+            self.assertTrue(cell["inside"], bounds)
+            self.assertAlmostEqual(cell["top"], bounds[0]["top"], delta=2, msg=bounds)
+            if i:
+                self.assertLessEqual(bounds[i - 1]["right"], cell["left"] + 1, bounds)
 
     def test_growth_layout(self):
-        for width, theme in [(1440, 'dark'), (1440, 'light'), (390, 'dark'), (320, 'light')]:
+        for width, theme in (
+            (1440, "dark"),
+            (1440, "light"),
+            (390, "dark"),
+            (320, "light"),
+        ):
             with self.subTest(width=width, theme=theme):
-                self.page.set_viewport_size({'width': width, 'height': 960})
-                self.page.goto('http://inventory.test/app?view=monitors')
-                expect(self.page.locator('.inventory-card')).to_have_count(30)
-                self.page.locator('#accountMenu summary').click()
-                self.page.locator('#app [data-theme-selector]').select_option(theme)
-                self.page.locator('#accountMenu summary').click()
-                card = self.page.locator('.inventory-card').first
-                expect(card.locator('.protection-growth')).to_have_text('七日内新增+121日内新增+3')
-                expect(self.page.locator('.inventory-card').nth(1).locator('.protection-growth')).to_have_text('七日内新增+01日内新增—')
-                geometry = card.locator('.protection-count').evaluate("""el => {
-                    const bounds=el.getBoundingClientRect(), main=el.querySelector('strong').getBoundingClientRect(), growth=el.querySelector('.protection-growth').getBoundingClientRect();
-                    return {overflow:el.scrollWidth>el.clientWidth, overlap:main.right>growth.left, inside:growth.right<=bounds.right};
-                }""")
-                self.assertEqual(geometry, {'overflow': False, 'overlap': False, 'inside': True})
-                card.screenshot(path=str(ROOT.parent / f'preview-{width}-{theme}.png'))
-                self.assertEqual(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'), False)
+                rows = self.open_warehouse(width, theme)
+                phone = width < 800
+                if not phone:
+                    head = self.page.locator("#monitorList .warehouse-head")
+                    for days in (1, 7):
+                        expect(
+                            head.get_by_text(f"{days} 日黄锁新增", exact=True)
+                        ).to_be_visible()
+                self.check_row(rows.first, ("+3", "+12"), phone)
+                self.check_row(rows.nth(1), ("—", "0"), phone)
+                self.capture(f"growth-{width}-{theme}")
+
+    def test_expand_positive_zero_and_unknown(self):
+        rows = self.open_warehouse(390, "light")
+        for index, days, expected in (
+            (0, 1, "新增 3 件"),
+            (0, 7, "新增 12 件"),
+            (1, 1, "没有可对比的库存记录"),
+            (1, 7, "本时段没有新增"),
+        ):
+            warehouse = rows.nth(index)
+            button = warehouse.locator(f'[data-growth-days="{days}"]')
+            button.click()
+            expect(button).to_have_attribute("aria-expanded", "true")
+            panel = warehouse.locator(".target-growth-detail")
+            expect(panel).to_contain_text(expected)
+            expect(panel.locator("[data-growth-item]")).to_have_count(0 if index else 1)
+            self.check_width()
 
 
-if __name__ == '__main__':
-    unittest.main(argv=[__file__, *rest], verbosity=2)
+if __name__ == "__main__":
+    run_case(ProtectedGrowthBrowserTests)

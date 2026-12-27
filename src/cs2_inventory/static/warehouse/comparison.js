@@ -30,7 +30,9 @@
     const labels = new Map();
     for (const row of rows) {
       const time = row.scanned_at.slice(0, 19).replace('T', ' ');
-      const name = time + (row.source === 'extra' ? ' · 加扫' : ' · 常规');
+      const source = row.scan_source === 'initial' ? '首扫' : row.source === 'extra' ? '加扫'
+        : row.scan_source === 'scheduled' ? '定时' : '常规';
+      const name = time + ' · ' + source;
       const count = (labels.get(name) || 0) + 1;
       labels.set(name, count);
       for (const select of [from, to]) {

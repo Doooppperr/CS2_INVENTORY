@@ -2,19 +2,19 @@
 
 import argparse
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
-from browser_admin_target_growth import seed
+from browser_admin_target_growth import scheduled_snapshot, seed
 from playwright.sync_api import expect, sync_playwright
 from test_admin_workspace import ADMIN, MEMBER, PASSWORD, fixture
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from cs2_inventory.database import db
-from cs2_inventory.models import SteamTarget, Subscription, User, utcnow
+from cs2_inventory.models import SteamTarget, Subscription, User
 
 
 class Quiet(WSGIRequestHandler):
@@ -56,11 +56,14 @@ def run(channel, baseline, out):
                     Subscription(user_id=who.id, target_id=target_id, remark=remark)
                 )
                 db.session.flush()
-            for t in all_targets:
-                t.last_success_at = t.last_scan_at = None
-            recent.last_success_at = recent.last_scan_at = utcnow() - timedelta(hours=1)
-            failed_recent.last_success_at = utcnow() - timedelta(days=1)
-            failed_recent.last_scan_at = utcnow()
+            newest = datetime(2026, 11, 21, 6, tzinfo=timezone.utc)
+            scheduled_snapshot(recent, newest)
+            scheduled_snapshot(failed_recent, newest - timedelta(days=1))
+            # 最新尝试未成功，另一个目标的临时扫描也不能改变普通管理员的排序。
+            failed_recent.last_scan_at = newest + timedelta(hours=1)
+            favorite.last_success_at = favorite.last_scan_at = newest + timedelta(
+                hours=2
+            )
             db.session.commit()
             sid, first_scan, first_count, altid = (
                 secondary.id,
@@ -107,6 +110,16 @@ def run(channel, baseline, out):
                 res["customer_heading"] = card.locator("h4").inner_text()
                 sort = p.locator("#adminTargetOrder")
                 res["sort_choices"] = p.locator("#adminTargetOrder option").count()
+
+                def choose_order(value):
+                    if not sort.is_visible():
+                        toggle = p.locator("#adminTargetFiltersToggle")
+                        toggle.click()
+                        expect(toggle).to_have_attribute("aria-expanded", "true")
+                    expect(sort).to_be_visible()
+                    sort.select_option(value)
+                    expect(sort).to_have_value(value)
+
                 if not baseline:
                     assert res["customer_heading"] == "乙的主武器仓"
                     expect(
@@ -114,7 +127,7 @@ def run(channel, baseline, out):
                             has=p.locator(f'.target-open[data-id="{altid}"]')
                         ).locator("h4")
                     ).to_have_text("成长观察 B")
-                    sort.select_option("subscribers")
+                    choose_order("subscribers")
                     expect(cards.first.locator(".target-open")).to_have_attribute(
                         "data-id", str(first_count)
                     )
@@ -134,7 +147,7 @@ def run(channel, baseline, out):
                     expect(cards.first.locator(".target-open")).to_have_attribute(
                         "data-id", str(first_count)
                     )
-                    sort.select_option("recent_scan")
+                    choose_order("recent_scan")
                     expect(cards.first.locator(".target-open")).to_have_attribute(
                         "data-id", str(first_scan)
                     )

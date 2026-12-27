@@ -19,14 +19,25 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return BeautifulSoup(response.get_data(as_text=True), 'html.parser')
 
+    def test_brand_on_home_and_workspaces(self):
+        for path in ('/', '/app', '/app/dashboard', '/app/dashboard?a_view=protected'):
+            with self.subTest(path=path):
+                soup = self.soup(path)
+                self.assertIn("0CD", soup.title.get_text())
+                self.assertEqual(soup.select_one('link[rel="icon"]')['href'], "/static/ui/brand.svg")
+        with self.client.get('/static/ui/brand.svg') as icon:
+            self.assertEqual(icon.status_code, 200)
+            self.assertEqual(icon.mimetype, "image/svg+xml")
+
     def test_primary_navigation_is_identical_across_pages(self):
         for path in ('/app/dashboard', '/app?view=monitors', '/app?view=admin', '/app/monitors/1'):
             soup = self.soup(path)
             links = soup.select('.workspace-nav [data-workspace]')
-            self.assertEqual([a.text for a in links], ['饰品分析', '仓库', '查询', '管理'])
-            self.assertEqual([a['href'] for a in links], ['/app/dashboard', '/app?view=monitors', '/app?view=query',
+            self.assertEqual([a.text for a in links], ['仓库', '黄锁动态', '饰品分析', '查询', '管理'])
+            self.assertEqual([a['href'] for a in links], ['/app?view=monitors', '/app/dashboard?a_view=protected',
+                                                       '/app/dashboard', '/app?view=query',
                                                        '/app?view=admin&section=overview'])
-            self.assertIn('hidden', links[2]['class'])
+            self.assertIn('hidden', links[3]['class'])
             self.assertIsNotNone(soup.select_one('#scopeSwitch[hidden]'))
             self.assertIsNotNone(soup.select_one('#systemMenu.hidden'))
             self.assertIsNotNone(soup.select_one('#accountMenu #navLogout'))
@@ -59,19 +70,18 @@ class NavigationTests(unittest.TestCase):
             self.assertIsNotNone(self.soup(path).select_one('#workspaceNavigation'))
         with self.client.get('/static/inventory.js') as response:
             js = response.get_data(as_text=True)
-        self.assertIn("location.replace(consoleUrl('dashboard'))", js)
+        self.assertIn("window.MonitorScope.route('monitors', window.MonitorScope.choose(state.user))", js)
         self.assertIn("location.hash!=='#admin'", js)
         self.assertIn("queryHistoryPage:positiveInt(params.get('query_page'))", js)
         self.assertIn("window.WorkspaceNavigation.destination(params.get('return_to'),basePath)", js)
 
-    def test_landing_defaults_dashboard_and_validates_return_path(self):
+    def test_landing_defaults_warehouse_and_validates_return_path(self):
         html = self.client.get('/').get_data(as_text=True)
         page = BeautifulSoup(html, 'html.parser')
-        for parent in ('.nav', '.hero'):
-            link = page.select_one(f'{parent} a[data-dashboard-entry]')
-            self.assertIsNotNone(link)
-            self.assertEqual(link['href'], '/app/dashboard')
-            self.assertEqual(link.get_text(strip=True), '进入看板')
+        link = page.select_one('.landing-entry a[data-dashboard-entry]')
+        self.assertIsNotNone(link)
+        self.assertEqual(link['href'], '/app')
+        self.assertEqual(link.get_text(strip=True), '进入仓库')
         self.assertIn('window.WorkspaceNavigation.destination(next,root)', html)
         self.assertNotIn("next&&next.startsWith('/')", html)
 

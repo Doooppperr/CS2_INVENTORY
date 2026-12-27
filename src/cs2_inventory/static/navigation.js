@@ -9,7 +9,7 @@
     channel.close();
   }
   function destination(next,home,origin=location.origin){
-    const base=new URL(home,origin),fallback=new URL('app/dashboard',base),app=new URL('app',base).pathname;
+    const base=new URL(home,origin),fallback=new URL('app',base),app=new URL('app',base).pathname;
     if(!next)return fallback.pathname;
     try{
       const target=new URL(next,base);
@@ -19,6 +19,7 @@
     }catch{return fallback.pathname;}
   }
   function activate(active){
+    if(active==='dashboard' && new URL(location.href || location.origin).searchParams.get('a_view')==='protected')active='protected';
     document.querySelectorAll('[data-workspace]').forEach(link=>{
       const selected=link.dataset.workspace===active;
       link.classList.toggle('active',selected);

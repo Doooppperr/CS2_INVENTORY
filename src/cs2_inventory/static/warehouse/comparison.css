@@ -34,6 +34,9 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+#comparisonPicker #compareSwitch:not(:has(button:enabled)) {
+  display: none;
+}
 #comparisonPicker #compareSwitch button {
   padding-inline: 12px;
   min-width: 48px;

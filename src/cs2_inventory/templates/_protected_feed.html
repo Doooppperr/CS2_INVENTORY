@@ -1,31 +1,35 @@
-<section id="protectedFeed" class="signal-panel" aria-labelledby="signalHeading">
-  <div class="signal-head">
-    <div><p class="signal-kicker">与上次扫描对比</p><h2 id="signalHeading">交易保护新增</h2></div>
-    <div class="slot-control" id="slotControl"><label for="signalSlot">扫描轮次</label><select id="signalSlot">
-      <option value="latest">当日最新结果</option><option value="07">07:00</option><option value="14">14:00</option><option value="21">21:00</option>
-    </select><div id="slotRail" class="slot-rail" aria-hidden="true"></div></div>
+<section id="protectedFeed" aria-labelledby="signalHeading">
+  <div class="signal-summary">
+    <h2 id="signalHeading"><span id="signalUnitsLabel">新增黄锁</span> <strong id="signalUnits">—</strong> <span>件</span></h2>
+    <dl>
+      <div><dt id="signalTypesLabel">饰品</dt><dd id="signalTypes">—</dd></div>
+      <div><dt>账号</dt><dd id="signalOwners">—</dd></div>
+    </dl>
+    <span id="signalCoverage"></span>
+    <time id="signalStamp"></time>
   </div>
-  <div class="signal-body">
-    <div class="signal-summary">
-      <p id="signalUnitsLabel">本轮新增件数</p><strong id="signalUnits">—</strong>
-      <dl><div><dt id="signalTypesLabel">新增饰品种类</dt><dd id="signalTypes">—</dd></div><div><dt>加仓账号</dt><dd id="signalOwners">—</dd></div></dl>
-      <p id="signalCoverage" class="signal-foot"></p><p id="signalStamp" class="signal-foot"></p>
+  <div id="signalTools" class="signal-tools">
+    <div id="signalViews" class="signal-views" role="group" aria-label="黄锁分组">
+      <button type="button" data-feed-view="items" aria-pressed="true" aria-controls="signalList">{{ icon('box') }}按饰品</button>
+      <button type="button" data-feed-view="accounts" aria-pressed="false" aria-controls="signalList">{{ icon('users') }}按账号</button>
     </div>
-    <div class="signal-content">
-      <div id="signalTools" class="signal-tools" hidden>
-        <div id="signalViews" class="signal-views" role="group" aria-label="新增分组">
-          <button type="button" data-feed-view="items" aria-pressed="true" aria-controls="signalList">按饰品</button>
-          <button type="button" data-feed-view="accounts" aria-pressed="false" aria-controls="signalList">按账号</button>
-        </div>
-        <input type="search" id="signalSearch" placeholder="搜索饰品，如 AK47 红线" aria-label="搜索新增饰品">
-        <select id="signalTarget" aria-label="筛选监控账号"><option value="">全部监控账号</option></select>
-      </div>
-      <div class="signal-filter-feedback"><p id="signalNotice" role="status">正在读取本轮记录…</p><button type="button" id="signalClear" class="ghost" hidden>清除筛选</button></div>
-      <div id="signalList"></div>
-      <button type="button" id="signalMore" class="ghost" hidden>查看更多</button>
-      <button type="button" id="signalPrevious" class="ghost" hidden>查看前一天</button>
-      <button type="button" id="signalRetry" class="ghost" hidden>重新读取</button>
-      <a id="signalManage" href="{{ url_for('application', view='subscriptions') }}" hidden>管理我的监控 →</a>
-    </div>
+    <label class="signal-account">
+      <select id="signalTarget" aria-label="筛选监控账号"><option value="">全部账号</option></select>
+      <span id="signalChosen" aria-hidden="true"></span>{{ icon('chevron-down') }}
+    </label>
+    <label class="signal-search">{{ icon('search') }}
+      <input type="search" id="signalSearch" placeholder="搜索饰品或账号" aria-label="搜索饰品或账号" autocomplete="off">
+    </label>
+    <button type="button" id="signalClear" hidden>清除筛选</button>
   </div>
+  <div id="signalResult" class="sr-only" role="status"></div>
+  <div class="signal-feedback">
+    <p id="signalNotice" role="status">正在读取本轮记录…</p>
+    <a id="signalCurrent" hidden>查看当前黄锁{{ icon('arrow-right') }}</a>
+    <button type="button" id="signalPrevious" hidden>查看前一天</button>
+    <button type="button" id="signalRetry" hidden>重新读取</button>
+    <a id="signalManage" href="{{ url_for('application', view='subscriptions') }}" hidden>管理我的监控{{ icon('arrow-right') }}</a>
+  </div>
+  <div id="signalList"></div>
+  <button type="button" id="signalMore" hidden>查看更多</button>
 </section>

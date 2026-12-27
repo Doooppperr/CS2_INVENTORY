@@ -1,36 +1,218 @@
-.admin-target-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.admin-target-form label{flex-basis:100%;font-weight:650}.admin-target-form input{flex:1 1 12rem;min-width:0}.admin-field-label{display:none}
-.admin-issued{margin:12px 0;padding:12px;background:var(--panel-soft,var(--surface));border:1px solid var(--row-border);border-radius:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.admin-issued[hidden],.admin-target-form [hidden]{display:none!important}.admin-issued code{overflow-wrap:anywhere;font-size:.95rem;user-select:all}.admin-issued [role=status]{color:var(--muted)}.admin-issued [role=status]:empty{display:none}
-.admin-table-status{color:var(--muted);font-size:.85rem;margin:6px 0 12px}
-@media(max-width:760px){
- #adminView .table-wrap{overflow:visible}
- #adminView .data-table{display:block;min-width:0;width:100%}
- #adminView .data-table thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- #adminView .data-table tbody{display:grid;gap:12px}
- #adminView .data-table tr{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--row-border);border-radius:10px;overflow:hidden}
- #adminView .data-table td{display:block;min-width:0;padding:7px 9px;border:0;overflow-wrap:anywhere;font-size:.87rem}
- #adminView .data-table td:first-child{grid-column:1/-1;border-bottom:1px solid var(--row-border);font-size:1rem}
- #adminView .data-table td:last-child{grid-column:1/-1;border-top:1px solid var(--row-border)}
- #adminView .data-table td.password-cell,#adminView #users td:nth-child(3),#adminView #activationCodes td:nth-child(5){grid-column:1/-1}
- #adminView .admin-field-label{display:block;font-size:.74rem;font-weight:600;color:var(--muted);margin-bottom:4px}
- #adminView .data-table .actions{display:flex;gap:6px;flex-wrap:wrap}
- #adminView .data-table .actions button{min-height:36px}
- .admin-target-form input{flex-basis:100%;height:40px}
+/* 客户与续期 */
+#adminUsersPage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 24px;
 }
-
-.admin-user-tasks{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.admin-user-tasks button{min-height:40px}.admin-user-tasks button[aria-pressed=true]{border-color:var(--focus);color:var(--text);background:var(--panel-2,var(--row-border))}
-#adminUsersPage [data-user-panel][hidden]{display:none!important}
-.admin-password-toggle{margin-top:6px}
-
-.admin-table-feedback{display:flex;align-items:center;gap:10px;min-height:2rem;margin:4px 0 8px}
-.admin-table-feedback .admin-table-status{margin:0}
-.admin-table-feedback button[hidden]{display:none!important}
-#adminTargets[aria-busy="true"],#users[aria-busy="true"]{min-height:4rem;border-block-start:1px solid var(--row-border)}
-
-.customer-directory small{display:block;color:var(--muted);font-size:.8rem;line-height:1.5;margin-top:.25rem}.customer-directory .entitlement-tag{font-weight:650}.entitlement-tag[data-status=grace],.entitlement-tag[data-status=expired]{color:var(--protected-text)}.customer-monitors{color:var(--blue);font-weight:650}.customer-directory summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:38px;align-content:center}.customer-directory .customer-limit-form{display:grid;grid-template-columns:minmax(5rem,1fr) auto;align-items:center;gap:6px;margin:.35rem 0;max-width:17rem}.customer-limit-form label{grid-column:1/-1}.customer-limit-form input{width:100%;min-width:0}.limit-result{display:block;color:var(--muted);font-size:.85rem}.customer-tools .actions{margin:.4rem 0}
-@media(max-width:760px){#adminView .customer-directory td{grid-column:1/-1}.customer-directory .limit-editor,.customer-directory .customer-monitors,.customer-directory .customer-tools{display:block}.customer-directory .customer-monitors,.customer-directory summary{min-height:44px;align-content:center}.customer-directory .limit-summary{display:inline-block}.customer-directory .actions button{min-height:44px}}
-
-#adminUserForm .user-state-filter{display:flex;align-items:center;gap:.6rem;flex:0 1 auto}#adminUserState{width:auto;min-height:44px}.customer-directory .limit-summary{color:var(--muted)}
-
-.code-history{margin-block-start:20px;border-top:1px solid var(--row-border);padding-top:12px}.code-history h4{margin:6px 0 10px;font-size:16px}.code-filters{display:flex;align-items:end;gap:6px 10px;flex-wrap:wrap}.code-filters label{display:grid;gap:3px;color:var(--muted);font-size:13px}.code-filters :is(input,select,button){min-height:44px}.code-filters [hidden],#codePager[hidden]{display:none}.code-status{border-radius:5px;background:var(--panel2);padding:3px 7px;color:var(--text)}.code-status.unused{color:var(--protected-text);background:var(--protected-start)}#codeActionStatus{color:var(--text);font-size:13px}#codeActionStatus:empty{display:none}#activationCodes .code-revoke{min-height:40px}
-@media(max-width:760px){.code-filters{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}#activationCodes .code-revoke{min-height:44px}}
+#adminUsersPage .admin-user-tasks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#adminUsersPage .admin-user-tasks button.ghost {
+  color: var(--muted);
+  background: transparent;
+  padding: 8px 16px;
+  min-height: 44px;
+}
+#adminUsersPage .admin-user-tasks button.ghost:is([aria-pressed=true], :hover) {
+  color: var(--text);
+  background: var(--panel2);
+}
+#adminUsersPage .admin-section {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+}
+#adminUsersPage .admin-section :is(label, input, select) { width: 100%; }
+#adminUsersPage .admin-section label { display: block; margin: 0 0 8px; color: var(--text); }
+#adminUsersPage :is(.account-form, .code-form) {
+  display: grid;
+  align-items: end;
+  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 720px;
+  margin: 0;
+}
+#adminUsersPage .code-form { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+#adminUsersPage #createUser { justify-self: start; }
+#adminUsersPage :is(.account-form, .code-form) > div { min-width: 0; }
+#adminUsersPage .admin-field { position: relative; display: flex; align-items: center; min-width: 0; }
+#adminUsersPage .admin-field > svg { position: absolute; left: 12px; color: var(--muted); }
+#adminUsersPage .admin-field input[type="search"] { padding-left: 44px; }
+#adminUsersPage .admin-field input[type="search"]::-webkit-search-cancel-button { display: none; }
+#adminUsersPage .admin-field:has(button:not([hidden])) input { padding-right: 44px; }
+#adminUsersPage .admin-field .admin-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 0;
+  padding: 8px;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  background: transparent;
+}
+#adminUsersPage .admin-field .admin-icon-button:is(:hover, :focus-visible) { background: var(--active); color: var(--text); }
+#adminUsersPage .admin-field .admin-icon-button[aria-pressed=true] { color: var(--accent); }
+#adminUsersPage :is(.admin-target-form, .code-filters) {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(160px, auto);
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+#adminUsersPage .admin-issued {
+  margin: 24px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+#adminUsersPage .admin-issued code { font: 500 16px/24px var(--ui-font); color: var(--accent); user-select: all; }
+#adminUsersPage .admin-issued #copyCreatedCode { display: inline-flex; align-items: center; gap: 4px; }
+#adminUsersPage .admin-issued span { color: var(--muted); }
+#adminUsersPage .code-history { margin-top: 48px; }
+#adminUsersPage #codeHistoryTitle { margin: 0 0 24px; }
+#adminUsersPage #codeActionStatus { margin: 16px 0 0; color: var(--accent); }
+#adminUsersPage .table-wrap { min-width: 0; overflow: visible; }
+#adminView #adminUsersPage .data-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+#adminUsersPage .data-table :is(th, td) {
+  text-align: left;
+  vertical-align: middle;
+  font: 400 14px/20px var(--ui-font);
+  padding: 12px 16px;
+  border: none;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#adminUsersPage .data-table th { color: var(--muted); }
+#adminUsersPage .data-table :is(th, td):first-child { padding-left: 0; }
+#adminUsersPage .data-table :is(th, td):last-child { padding-right: 0; text-align: right; }
+#adminUsersPage #users th:nth-child(3) { width: 28%; }
+#adminUsersPage #users th:last-child { width: 20%; }
+#adminUsersPage #activationCodes th:first-child { width: 21%; }
+#adminUsersPage #activationCodes th:nth-child(5) { width: 26%; }
+#adminUsersPage #activationCodes th:last-child { width: 12%; }
+#adminUsersPage .data-table .admin-field-label { display: none; }
+#adminUsersPage .data-table tbody tr:is(:hover, :focus-within) { background: var(--hover); }
+#adminUsersPage .customer-directory small { display: block; margin-top: 4px; color: var(--muted); }
+#adminUsersPage .customer-directory :is(td:first-child strong, .entitlement-tag) { font-weight: 500; }
+#adminUsersPage .customer-directory .entitlement-tag:is([data-status=expired], [data-status=grace]),
+#adminUsersPage .code-status.unused { color: var(--accent); }
+#adminUsersPage .customer-directory .customer-monitors {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-weight: 500;
+  color: var(--text);
+}
+#adminUsersPage .customer-directory .customer-monitors:is(:focus-visible, :hover) { color: var(--accent); }
+#adminUsersPage .customer-directory .limit-summary { color: var(--muted); white-space: nowrap; }
+#adminUsersPage .customer-directory summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+#adminUsersPage .customer-directory summary::-webkit-details-marker { display: none; }
+#adminUsersPage .customer-directory details[open] .ui-icon { rotate: 180deg; }
+#adminUsersPage .customer-directory details[open] summary,
+#adminUsersPage .customer-directory summary:is(:focus-visible, :hover) { color: var(--accent); }
+#adminUsersPage .customer-directory .limit-editor:not([open]) { display: inline-block; margin-left: 12px; }
+#adminUsersPage .customer-limit-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 8px 0;
+  max-width: 288px;
+}
+#adminUsersPage .customer-limit-form label { grid-column: 1 / -1; margin: 0; }
+#adminUsersPage .customer-limit-form button { padding-inline: 12px; }
+#adminUsersPage :is(.limit-result, .customer-action-result) { display: block; color: var(--muted); }
+#adminUsersPage .customer-tools .actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+#adminUsersPage .customer-tools .actions button { min-height: 44px; padding-inline: 12px; }
+#adminUsersPage .customer-tools .actions .user-delete { background: transparent; color: var(--accent); }
+#adminUsersPage .code-status { padding: 0; border: 0; background: transparent; font-weight: 500; }
+#adminUsersPage #activationCodes .code-revoke { min-height: 44px; padding: 8px 12px; }
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  #adminUsersPage tr:not(:hover, :focus-within, :has(details[open])) :is(.customer-tools, .limit-editor, .code-revoke) {
+    opacity: 0;
+  }
+  #adminUsersPage .data-table:not(:hover, :focus-within, :has(details[open])) th:last-child { opacity: 0; }
+}
+@media (max-width: 960px) {
+  #adminUsersPage .data-table :is(th, td) { padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+  #adminUsersPage .admin-user-tasks { gap: 4px; }
+  #adminUsersPage .admin-user-tasks button.ghost { flex: 1 1 auto; padding-inline: 8px; }
+  #adminUsersPage :is(.account-form, .code-form) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+  #adminUsersPage .account-form > div:nth-child(-n+2),
+  #adminUsersPage :is(#createCode, #createUser) { grid-column: 1 / -1; justify-self: stretch; }
+  #adminUsersPage :is(.admin-target-form, .code-filters) { grid-template-columns: minmax(0, 1fr) 144px; gap: 12px; }
+  #adminUsersPage .code-history { margin-top: 36px; }
+  #adminUsersPage #codeHistoryTitle { margin-bottom: 16px; }
+  #adminUsersPage .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #adminView #adminUsersPage .data-table,
+  #adminUsersPage .data-table tbody { display: block; }
+  #adminUsersPage .data-table tbody tr {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+    padding: 16px 0;
+  }
+  #adminUsersPage .data-table tbody tr:is(:hover, :focus-within) { background: transparent; }
+  #adminUsersPage .data-table td { display: block; padding: 0; }
+  #adminUsersPage .data-table td:first-child { grid-area: 1 / 1; font-size: 16px; line-height: 24px; }
+  #adminUsersPage .customer-directory td:last-child { grid-area: 1 / 2; align-self: start; }
+  #adminUsersPage .customer-directory td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); }
+  #adminUsersPage .customer-directory td:nth-child(3) { grid-area: 2 / 2; text-align: right; }
+  #adminUsersPage .customer-directory tr:has(.limit-editor) td:nth-child(3) {
+    grid-area: 3 / 1 / auto / -1;
+    text-align: left;
+  }
+  #adminUsersPage .customer-directory td:first-child { align-self: start; padding-top: 8px; }
+  #adminUsersPage .customer-tools .actions { flex-direction: column; align-items: end; }
+  #adminUsersPage .customer-tools .actions button { white-space: nowrap; }
+  #adminUsersPage #activationCodes tr { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 16px; }
+  #adminUsersPage #activationCodes td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); }
+  #adminUsersPage #activationCodes td:nth-child(3) { grid-area: 2 / 2 / auto / -1; text-align: right; }
+  #adminUsersPage #activationCodes td:nth-child(4) { grid-area: 1 / 2 / auto / -1; text-align: right; }
+  #adminUsersPage #activationCodes td:nth-child(5) { grid-area: 3 / 1 / auto / 3; color: var(--muted); }
+  #adminUsersPage #activationCodes td:last-child { grid-area: 3 / 3; }
+  #adminUsersPage #activationCodes td:nth-child(3) .admin-field-label { display: inline; color: var(--muted); margin-right: 8px; }
+}
+@media (max-width: 364px) {
+  #adminUsersPage :is(.admin-target-form, .code-filters) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #adminUsersPage .admin-field input { min-width: 0; }
+}

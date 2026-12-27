@@ -75,6 +75,8 @@ def seed(today):
             with patch("cs2_inventory.services.utcnow", return_value=scanned.astimezone(timezone.utc)):
                 snapshot = store_snapshot(target, {"total_items": len(assets), "item_types": len({a["name"] for a in assets}),
                     "coverage": "complete", "elapsed_ms": 1, "_assets": assets, "_quality": quality})
+            # 此夹具模拟北京早间已发布的轮次，普通账号只读定时结果和自己的首扫。
+            snapshot.scheduled_slot = f"{day}-R2"
             save_daily(target, day=day.isoformat(), scanned_at=scanned.astimezone(timezone.utc),
                        status="ready", snapshot=snapshot)
     yesterday = today - timedelta(days=1)
@@ -89,8 +91,11 @@ def seed(today):
         for target, amounts in zip(targets, AMOUNTS):
             rows = [{"key": market, "name": name, "count": count}
                     for market, name, count in zip(MARKET_NAMES, NAMES, amounts) if count]
+            # 昨早的零增量必须能追溯到夹具已创建的前天早间快照。前天没有晚间轮次。
+            previous = (moment - timedelta(days=1) if state == "zero"
+                        else moment - timedelta(hours=10 if hour == 7 else 7))
             report = {"scanned_at": moment.isoformat(),
-                      "baseline_at": (moment-timedelta(hours=10 if hour==7 else 7)).isoformat() if state != "baseline" else None,
+                      "baseline_at": previous.isoformat() if state != "baseline" else None,
                       "items": rows if state == "items" else []}
             db.session.add(ScanJob(target_id=target.id, steamid=target.steamid, batch_id=batch.id,
                          kind="daily" if suffix=="R2" else "daily_light", status="completed",
@@ -150,11 +155,28 @@ class WorkbenchBrowserTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def open(self):
-        self.page.goto("/app")
+        self.page.goto("/app/dashboard?a_view=protected")
         expect(self.find("#signalSlot")).to_have_value("latest")
         expect(self.find("#signalUnits")).to_have_text(TOTAL)
         expect(self.find("#signalList details")).to_have_count(5)
+        expect(self.find("#signalNotice")).to_be_empty()
+        expect(self.find("#signalRetry")).to_be_hidden()
+        expect(self.find('[data-workspace="protected"]')).to_have_attribute("aria-current", "page")
+        expect(self.find(".an-nav, #trendChart, #dailyDetails")).to_have_count(0)
+
+    def open_daily(self, day=None):
+        query = f"&date={day}" if day else ""
+        self.page.goto("/app/dashboard?a_view=daily" + query)
+        expect(self.find('[data-analysis-view="daily"]')).to_have_attribute("aria-current", "page")
+        expect(self.find("#protectedFeed, #signalSlot")).to_have_count(0)
+        expect(self.find("#trendChart svg")).to_be_visible()
         expect(self.find("#error")).to_be_empty()
+
+    def select_slot(self, value):
+        button = self.find(f'[data-slot-choice="{value}"]')
+        button.click()
+        expect(button).to_have_attribute("aria-pressed", "true")
+        expect(self.find("#signalSlot")).to_have_value(value)
 
     def test_responsive_previews(self):
         self.open()
@@ -184,6 +206,7 @@ class WorkbenchBrowserTests(unittest.TestCase):
         self.assertNotIn("14", self.find("#itemRows .item-row").inner_text())
         expect(self.find("#itemRows .item-row")).to_contain_text("5")
         self.find("#backDetail").click()
+        expect(self.find("#signalList details[open] a")).to_be_focused()
         expect(self.find("#signalTarget option:checked")).to_have_text(OWNERS[0])
         expect(self.find("#signalSearch")).to_have_value("红线")
         expect(self.find("#signalList .signal-count")).to_contain_text("+5")
@@ -200,16 +223,16 @@ class WorkbenchBrowserTests(unittest.TestCase):
         expect(self.find("#signalTypes")).to_have_text("1")
         expect(self.find("#signalOwners")).to_have_text("1")
         self.find("#date").fill(self.yesterday)
-        self.find("#signalSlot").select_option("07")
+        self.select_slot("07")
         expect(self.find("#signalUnits")).to_have_text("0")
         expect(self.find("#signalTarget option:checked")).to_have_text(OWNERS[0])
-        self.find("#signalSlot").select_option("14")
+        self.select_slot("14")
         expect(self.find("#signalUnits")).to_have_text("—")
-        expect(self.find("#signalNotice")).to_contain_text("可对比")
+        expect(self.find("#signalNotice")).to_contain_text("暂无上次记录")
         self.find("#date").fill(self.today.isoformat())
         expect(self.find("#signalNotice")).to_contain_text("扫描结果")
         expect(self.find("#signalTarget option:checked")).to_have_text(OWNERS[0])
-        self.find("#signalSlot").select_option("07")
+        self.select_slot("07")
         expect(self.find("#signalUnits")).to_have_text("5")
 
     def test_default_before_first_scan_uses_real_date_but_explicit_date_is_kept(self):
@@ -220,14 +243,16 @@ class WorkbenchBrowserTests(unittest.TestCase):
         self.page.on("request",lambda req: calls.append(req.url))
         with patch("cs2_inventory.protected_feed.utcnow",return_value=before_scan.astimezone(timezone.utc)), \
              patch("cs2_inventory.dashboard_overview.utcnow",return_value=before_scan.astimezone(timezone.utc)):
-            self.page.goto("/app/dashboard")
+            self.page.goto("/app/dashboard?a_view=protected")
             expect(self.find("#signalUnits")).to_have_text(TOTAL)
             expect(self.find("#date")).to_have_value(str(self.today))
             expect(self.find("#signalStamp")).to_contain_text(self.today.strftime("%m/%d"))
-            expect(self.find("#trendChart svg")).to_be_visible()
-            self.assertEqual(len([u for u in calls if "/protected-additions?" in u]),1)
+            self.assertEqual(len([u for u in calls if "/protected-additions?" in u]), 1)
+            self.assertFalse(any("/overview?" in u for u in calls))
+            self.open_daily(self.today)
             self.assertTrue(any(f"/overview?date={self.today}" in u for u in calls))
-            self.page.goto(f"/app/dashboard?date={next_day}")
+            self.assertEqual(len([u for u in calls if "/protected-additions?" in u]), 1)
+            self.page.goto(f"/app/dashboard?a_view=protected&date={next_day}")
             expect(self.find("#signalNotice")).to_contain_text("暂无可用")
             expect(self.find("#date")).to_have_value(str(next_day))
             expect(self.find("#signalUnits")).to_have_text("—")
@@ -316,6 +341,14 @@ class WorkbenchBrowserTests(unittest.TestCase):
         self.open()
         daily = "/api/dashboard"
         overview, additions = daily + "/overview", daily + "/protected-additions"
+        self.assertEqual([calls[p] for p in (daily, overview, additions)], [0, 0, 1])
+        self.find('[data-workspace="dashboard"]').click()
+        expect(self.find("#analysisContent")).to_have_attribute("aria-busy", "false")
+        expect(self.find("#analysisContent [data-retry]")).to_have_count(0)
+        expect(self.find(".an-nav a")).to_have_count(5)
+        expect(self.find(".an-nav [data-analysis-view=protected]")).to_have_count(0)
+        self.find('[data-analysis-view="daily"]').click()
+        expect(self.find("#protectedFeed")).to_have_count(0)
         expect(self.find("#trendChart svg")).to_be_visible()
         expect(self.find("#trendChart g.chart-day")).to_have_count(7)
         self.assertFalse(self.find("#dailyDetails").evaluate("el=>el.open"))
@@ -335,7 +368,7 @@ class WorkbenchBrowserTests(unittest.TestCase):
         expect(self.find(".quality-panel")).not_to_be_visible()
 
     def test_previous_day_from_empty_round(self):
-        self.page.goto("/app/dashboard?slot=21")
+        self.page.goto("/app/dashboard?a_view=protected&slot=21")
         expect(self.find("#signalNotice")).to_contain_text("暂无可用的扫描结果")
         self.find("#signalPrevious").click()
         expect(self.find("#date")).to_have_value(self.yesterday)
@@ -361,16 +394,15 @@ class WorkbenchBrowserTests(unittest.TestCase):
         expect(self.find("#itemSearch")).to_have_value(NAMES[0])
 
     def test_round_races_and_empty_states(self):
-        self.page.goto(f"/app/dashboard?date={self.yesterday}")
-        slot = self.find("#signalSlot")
+        self.page.goto(f"/app/dashboard?a_view=protected&date={self.yesterday}")
         expect(self.find("#signalUnits")).to_have_text(TOTAL)
-        slot.select_option("14")
+        self.select_slot("14")
         expect(self.find("#signalNotice")).to_contain_text("暂无可对比记录")
         expect(self.find("#signalUnits")).to_have_text("—")
-        slot.select_option("07")
+        self.select_slot("07")
         expect(self.find("#signalUnits")).to_have_text("0")
         expect(self.find("#signalNotice")).to_contain_text("没有新增")
-        slot.select_option("21")
+        self.select_slot("21")
         expect(self.find("#signalUnits")).to_have_text(TOTAL)
         # 故意让下一次早间查询晚于晚间查询完成，覆盖旧响应覆盖当前选择的竞态。
         self.page.evaluate("""() => { const real = window.fetch; window.fetch = async (url, opt) => {
@@ -379,9 +411,9 @@ class WorkbenchBrowserTests(unittest.TestCase):
             await new Promise(resolve => window.releaseEarlySlot = resolve);
             return response;
           } return real(url, opt); }}""")
-        slot.select_option("07")
+        self.select_slot("07")
         self.page.wait_for_function("typeof releaseEarlySlot === 'function'")
-        slot.select_option("21")
+        self.select_slot("21")
         expect(self.find("#signalUnits")).to_have_text(TOTAL)
         self.page.evaluate("async()=>{releaseEarlySlot(); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}")
         expect(self.find("#signalUnits")).to_have_text(TOTAL)

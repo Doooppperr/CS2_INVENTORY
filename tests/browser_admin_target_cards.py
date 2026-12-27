@@ -68,8 +68,11 @@ def run(channel, baseline, out):
                         assert title=='主仓·红线'
                         expect(first).to_contain_text(sid)
                         expect(first).to_contain_text('Needle_5% Alpha')
-                        expect(first.get_by_text('当前交易保护',exact=True)).to_be_visible()
-                        assert '—' in first.locator('[data-metric=protected]').inner_text()
+                        protected = first.locator('[data-metric=protected]')
+                        expect(protected).to_be_visible()
+                        expect(protected).to_have_accessible_name('查看主仓·红线的黄锁物品 — 件')
+                        expect(protected.locator('strong')).to_have_text('—')
+                        assert parse_qs(urlsplit(protected.get_attribute('href')).query)['protected']==['1']
                         alias = first.locator('.target-aliases')
                         alias.locator('summary').click()
                         expect(alias).to_contain_text('别名来源二')

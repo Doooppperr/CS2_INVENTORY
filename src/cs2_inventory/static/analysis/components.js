@@ -70,16 +70,16 @@ export function accountLink(state, row) {
     ${esc(row.label || row.steamid)}</a>`;
 }
 
-export function metricList(metrics) {
-  return `<dl class="an-metrics">${metrics.map(([label, value, accent, unit = '件']) =>
+export function metricList(metrics, firstAction = '') {
+  return `<dl class="an-metrics">${metrics.map(([label, value, accent, unit = '件'], index) =>
     `<div><dt>${esc(label)}</dt><dd${accent ? ' class="an-gold"' : ''}>${esc(value)}${
-      value === '—' ? '' : `<span class="an-unit">${unit}</span>`}</dd></div>`
+      value === '—' ? '' : `<span class="an-unit">${unit}</span>`}${index === 0 ? firstAction : ''}</dd></div>`
   ).join('')}</dl>`;
 }
 
 export function changeMetrics(summary, people = false) {
   const entries = [
-    ['新进黄锁', fmt(summary.add), true], ['减仓', fmt(summary.remove)],
+    ['黄锁加仓', fmt(summary.add), true], ['减仓', fmt(summary.remove)],
     ['非锁新增', fmt(summary.unlocked_add)], ['解锁', fmt(summary.released)],
     ['净变化', signed(summary.net)]
   ];
@@ -124,6 +124,12 @@ export function pager(data, state) {
 
 export function empty(message) {
   return `<p class="an-state">${esc(message)}</p>`;
+}
+
+export function noWarehouses(data, state) {
+  if (data.scope !== 'mine' || data.user_id || state.tag) return empty('当前范围没有仓库');
+  const app = document.getElementById('dashboard').dataset.app;
+  return `<p class="an-state">还没有监控对象<a href="${esc(app)}?view=subscriptions">添加监控</a></p>`;
 }
 
 export function failure(error) {

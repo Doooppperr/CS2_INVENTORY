@@ -19,8 +19,8 @@ from cs2_inventory.entitlements import create_activation_code
 from cs2_inventory.models import ActivationCode, User, utcnow
 
 
-def run(channel, report, baseline=False):
-    result = {"phase": "before" if baseline else "after", "viewport": [320, 740]}
+def run(channel, report):
+    result = {"viewport": [320, 740]}
     with TemporaryDirectory() as folder:
         app = fixture(Path(folder))
         with app.app_context():
@@ -50,8 +50,11 @@ def run(channel, report, baseline=False):
                     color_scheme="dark",
                     is_mobile=True,
                     has_touch=True,
-                    permissions=["clipboard-read", "clipboard-write"],
                 )
+                # Use a context-local clipboard. Keep the user's actual clipboard untouched.
+                ctx.add_init_script("""Object.defineProperty(navigator, 'clipboard', {value:{
+                    writeText: async value=>{window.fixtureClipboard=value},
+                    readText: async ()=>window.fixtureClipboard}})""")
                 page = ctx.new_page()
                 errors, logins, redemptions = [], [], []
                 page.on("pageerror", lambda err: errors.append(str(err)))
@@ -66,48 +69,37 @@ def run(channel, report, baseline=False):
 
                 page.on("response", trace)
                 page.goto(origin + "/")
-                assert page.locator(".hero [data-auth]").is_visible()
-                page.bring_to_front()
-                address = page.locator(".contact a[href^=mailto]").inner_text()
-                old_clipboard = page.evaluate("navigator.clipboard.readText()")
-                try:
-                    page.locator("#copyEmail").tap()
-                    page.wait_for_function(
-                        "email => navigator.clipboard.readText().then(value => value === email)",
-                        arg=address,
-                    )
-                    success_feedback = page.locator(".contact").inner_text()
-                    assert "已复制" in success_feedback
-                finally:
-                    page.evaluate(
-                        "previous => navigator.clipboard.writeText(previous)",
-                        old_clipboard,
-                    )
+                expect(page.locator("#authForm")).to_be_visible()
+                address = page.locator("#contactEmail[href^=mailto]").inner_text()
+                page.locator("#copyEmail").tap()
+                expect(page.locator("#contactCopyStatus")).to_have_text("已复制")
+                assert page.evaluate("navigator.clipboard.readText()") == address
                 page.reload()
                 page.evaluate("""Object.defineProperty(navigator.clipboard,'writeText',{
                     configurable:true,value:()=>Promise.reject(new DOMException('QA clipboard denied','NotAllowedError'))})""")
                 page.locator("#copyEmail").tap()
-                if baseline:
-                    page.wait_for_timeout(120)
-                else:
-                    expect(page.locator("#contactCopyStatus")).to_contain_text("选中")
+                expect(page.locator("#contactCopyStatus")).to_contain_text("选中")
                 result["contact"] = {
-                    "native_copy_verified": True,
+                    "copy_value_verified": True,
                     "denied_selection_matches_address": page.evaluate(
                         "getSelection().toString()"
                     )
                     == address,
-                    "denied_inline_feedback": "手动复制"
-                    in page.locator(".contact").inner_text(),
+                    "denied_inline_feedback": "已选中"
+                    in page.locator(".contact-actions").inner_text(),
                     "denied_javascript_errors": len(errors),
                 }
-                if not baseline:
-                    assert result["contact"]["denied_selection_matches_address"]
-                    assert result["contact"]["denied_inline_feedback"] and not errors
-                page.locator(".hero [data-auth]").tap()
+                assert result["contact"]["denied_selection_matches_address"]
+                assert result["contact"]["denied_inline_feedback"] and not errors
+                page.locator("#username").tap()
                 expect(page.locator("#username")).to_be_focused()
                 page.locator("#username").fill(MEMBER)
                 page.locator("#password").fill(PASSWORD)
+                page.locator("#showPassword").tap()
+                expect(page.locator("#password")).to_have_attribute("type", "text")
+                expect(page.locator("#password")).to_have_value(PASSWORD)
+                page.locator("#showPassword").tap()
+                expect(page.locator("#password")).to_have_attribute("type", "password")
                 page.locator("#password").press("Enter")
                 expect(page.locator("#navUsername")).to_have_text(MEMBER)
                 page.goto(origin + "/app?view=subscriptions&q=fixture")
@@ -118,19 +110,12 @@ def run(channel, report, baseline=False):
                 empty_required = field.evaluate("e=>e.validity.valueMissing")
                 assert not redemptions
                 field.fill("UX-NOT-REDEEMABLE")
-                if baseline:
+                with page.expect_response("**/api/activation/redeem"):
                     field.press("Enter")
-                    page.wait_for_timeout(160)
-                    invalid_enter_count = len(redemptions)
-                    with page.expect_response("**/api/activation/redeem"):
-                        page.locator("#redeemCode").tap()
-                else:
-                    with page.expect_response("**/api/activation/redeem"):
-                        field.press("Enter")
-                    expect(page.locator("#activationFeedback")).to_have_text(
-                        "邀请码无效"
-                    )
-                    invalid_enter_count = len(redemptions)
+                expect(page.locator("#activationFeedback")).to_have_text(
+                    "邀请码无效"
+                )
+                invalid_enter_count = len(redemptions)
                 page.wait_for_timeout(3450)
                 result["invalid"] = {
                     "required_and_empty_did_not_post": empty_required,
@@ -146,23 +131,22 @@ def run(channel, report, baseline=False):
                     "invalid_semantics": field.get_attribute("aria-invalid"),
                     "focus_on_input": field.evaluate("e=>document.activeElement===e"),
                 }
-                if not baseline:
-                    assert (
-                        redemptions == [409]
-                        and invalid_enter_count == 1
-                        and empty_required
+                assert (
+                    redemptions == [409]
+                    and invalid_enter_count == 1
+                    and empty_required
+                )
+                assert all(
+                    result["invalid"][k]
+                    for k in (
+                        "label_count",
+                        "retained",
+                        "linked_error",
+                        "reason_after_toast_window",
+                        "focus_on_input",
                     )
-                    assert all(
-                        result["invalid"][k]
-                        for k in (
-                            "label_count",
-                            "retained",
-                            "linked_error",
-                            "reason_after_toast_window",
-                            "focus_on_input",
-                        )
-                    )
-                    assert result["invalid"]["invalid_semantics"] == "true"
+                )
+                assert result["invalid"]["invalid_semantics"] == "true"
                 # The real server has already committed the code. Hold its response at the browser so
                 # repeat Enter can be tested deterministically without issuing a second redemption.
                 page.evaluate("""() => { window.fixturePageAnchor=1; const native=window.fetch.bind(window);
@@ -171,21 +155,16 @@ def run(channel, report, baseline=False):
                       await new Promise(resolve=>{window.releaseRedemption=resolve;});
                     }return response;};}""")
                 field.fill(annual)
-                if not baseline:
-                    expect(page.locator("#activationFeedback")).to_be_empty()
-                    assert field.get_attribute("aria-invalid") is None
+                expect(page.locator("#activationFeedback")).to_be_empty()
+                assert field.get_attribute("aria-invalid") is None
                 with page.expect_response("**/api/activation/redeem"):
-                    if baseline:
-                        page.locator("#redeemCode").tap()
-                    else:
-                        field.press("Enter")
+                    field.press("Enter")
                 page.wait_for_function("typeof window.releaseRedemption==='function'")
                 busy = page.locator("#redeemCode").is_disabled()
                 readonly = field.evaluate("e=>e.readOnly")
-                if not baseline:
-                    field.press("Enter")
-                    page.wait_for_timeout(100)
-                    assert busy and readonly and redemptions == [409, 200]
+                field.press("Enter")
+                page.wait_for_timeout(100)
+                assert busy and readonly and redemptions == [409, 200]
                 page.evaluate("window.releaseRedemption()")
                 expect(page.locator("#entitlementTitle")).to_have_text("年度")
                 expect(page.locator("#entitlementText")).to_contain_text("12")
@@ -215,58 +194,54 @@ def run(channel, report, baseline=False):
                     ),
                 }
                 assert annual_on_server
-                if not baseline:
+                assert (
+                    result["annual"]["same_document"]
+                    and result["annual"]["filter_retained"]
+                    and result["annual"]["receipt_focused"]
+                )
+                assert result["annual"]["horizontal_overflow"] == 0
+                expect(page.locator("#activationReceipt")).to_contain_text("12")
+                # Permanent plan intentionally hides the form; the result remains visible/focused.
+                page.evaluate("delete window.releaseRedemption")
+                page.locator("#activationCard summary").tap()
+                field.fill(permanent)
+                with page.expect_response("**/api/activation/redeem"):
+                    field.press("Enter")
+                page.wait_for_function(
+                    "typeof window.releaseRedemption==='function'"
+                )
+                page.evaluate("window.releaseRedemption()")
+                expect(page.locator("#entitlementTitle")).to_have_text("永久")
+                expect(page.locator("#activationCard")).to_be_hidden()
+                expect(page.locator("#activationReceipt")).to_be_focused()
+                expect(page.locator("#activationReceipt")).to_contain_text("16")
+                with app.app_context():
+                    customer = db.session.get(User, uid)
                     assert (
-                        result["annual"]["same_document"]
-                        and result["annual"]["filter_retained"]
-                        and result["annual"]["receipt_focused"]
+                        customer.plan == "permanent"
+                        and customer.monitor_limit == 16
+                        and customer.activation_expires_at is None
                     )
-                    assert result["annual"]["horizontal_overflow"] == 0
-                    expect(page.locator("#activationReceipt")).to_contain_text("12")
-                    # Permanent plan intentionally hides the form; the result remains visible/focused.
-                    page.evaluate("delete window.releaseRedemption")
-                    page.locator("#activationCard summary").tap()
-                    field.fill(permanent)
-                    with page.expect_response("**/api/activation/redeem"):
-                        field.press("Enter")
-                    page.wait_for_function(
-                        "typeof window.releaseRedemption==='function'"
+                    assert (
+                        db.session.get(ActivationCode, perm_id).redeemed_by_id
+                        == uid
                     )
-                    page.evaluate("window.releaseRedemption()")
-                    expect(page.locator("#entitlementTitle")).to_have_text("永久")
-                    expect(page.locator("#activationCard")).to_be_hidden()
-                    expect(page.locator("#activationReceipt")).to_be_focused()
-                    expect(page.locator("#activationReceipt")).to_contain_text("16")
-                    with app.app_context():
-                        customer = db.session.get(User, uid)
-                        assert (
-                            customer.plan == "permanent"
-                            and customer.monitor_limit == 16
-                            and customer.activation_expires_at is None
-                        )
-                        assert (
-                            db.session.get(ActivationCode, perm_id).redeemed_by_id
-                            == uid
-                        )
-                    page.reload()
-                    expect(page.locator("#entitlementTitle")).to_have_text("永久")
-                    expect(page.locator("#entitlementText")).to_contain_text("16")
-                    result["permanent"] = {
-                        "http": redemptions[-1],
-                        "server_grant_redeemed": True,
-                        "persisted_after_reload": True,
-                        "form_hidden_receipt_readable": True,
-                    }
+                page.reload()
+                expect(page.locator("#entitlementTitle")).to_have_text("永久")
+                expect(page.locator("#entitlementText")).to_contain_text("16")
+                result["permanent"] = {
+                    "http": redemptions[-1],
+                    "server_grant_redeemed": True,
+                    "persisted_after_reload": True,
+                    "form_hidden_receipt_readable": True,
+                }
                 landed = page.goto(origin + "/")
-                if baseline:
-                    expect(page.locator(".nav [data-auth]")).to_have_text("进入看板")
-                hero = page.locator(".hero a[href$='/app/dashboard']")
-                header = page.locator(".nav a[href$='/app/dashboard']")
-                hit = hero.bounding_box() if hero.count() else None
+                entry = page.locator("a[data-dashboard-entry][href='/app']")
+                expect(entry).to_have_count(1)
+                hit = entry.bounding_box()
                 result["return"] = {
-                    "header_native_link": header.is_visible(),
-                    "hero_native_link": hero.is_visible(),
-                    "hero_first_screen": bool(hit and 0 <= hit["y"] < 740),
+                    "native_link": entry.is_visible(),
+                    "entry_first_screen": bool(hit and 0 <= hit["y"] < 740),
                     "html_varies_by_cookie": "cookie"
                     in (landed.header_value("vary") or "").lower(),
                     "private_no_store": {"private", "no-store"}.issubset(
@@ -275,25 +250,22 @@ def run(channel, report, baseline=False):
                         .split(",")
                     ),
                 }
-                if not baseline:
-                    assert all(result["return"].values())
-                    hero.focus()
-                    page.keyboard.press("Enter")
-                    expect(page).to_have_url(re.compile(r"/app/dashboard(?:\?|$)"))
-                    expect(page.locator("#navUsername")).to_have_text(MEMBER)
+                assert all(result["return"].values())
+                entry.focus()
+                page.keyboard.press("Enter")
+                expect(page).to_have_url(re.compile(r"/app(?:\?|$)"))
+                expect(page.locator("#navUsername")).to_have_text(MEMBER)
                 page.goto(origin + "/?auth=login&next=%2Fapp%3Fview%3Dsubscriptions")
-                if not baseline:
-                    expect(page.locator("#subscriptionTools")).to_be_visible()
-                    assert parse_qs(urlsplit(page.url).query).get("view") == [
-                        "subscriptions"
-                    ]
+                expect(page.locator("#subscriptionTools")).to_be_visible()
+                assert parse_qs(urlsplit(page.url).query).get("view") == [
+                    "subscriptions"
+                ]
                 result["return"]["bookmarked_login_target_resumed"] = (
                     urlsplit(page.url).path == "/app"
                 )
                 result["password_posts"] = len(logins)
                 assert logins == [200]
-                if not baseline:
-                    assert not errors and redemptions == [409, 200, 200]
+                assert not errors and redemptions == [409, 200, 200]
                 ctx.close()
                 browser.close()
         finally:
@@ -309,7 +281,6 @@ def run(channel, report, baseline=False):
         )
     print(
         "CUSTOMER JOURNEY:",
-        result["phase"],
         "Chrome / annual redemption / persistent error / clipboard / return visit",
     )
 
@@ -318,6 +289,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--baseline", action="store_true")
     args = parser.parse_args()
-    run(args.channel, args.report, args.baseline)
+    run(args.channel, args.report)

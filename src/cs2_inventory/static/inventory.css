@@ -1,112 +1,63 @@
-/* 库存工作台：清晰的卡片与保护数量优先，兼容已有明暗主题。 */
-body{font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;background-image:none;letter-spacing:normal}
-body::before,body::after{display:none}.shell{max-width:1380px;padding:24px}.panel{border:1px solid var(--row-border);border-radius:16px;box-shadow:none;padding:24px}
-button,.nav-link,input,select,textarea{font-family:inherit;border-radius:8px;box-shadow:none;border-width:1px}button{transition:background .15s,transform .15s}button:hover{transform:translateY(-1px)}button:disabled{transform:none}
-input,select,textarea{background:var(--input);color:var(--text);border:1px solid var(--row-border);padding:12px}textarea{display:block;width:100%;resize:vertical;line-height:1.8;box-sizing:border-box}
-h1,h2,h3,h4{letter-spacing:normal}.tabs{gap:8px;flex-wrap:wrap}.tabs button{padding:11px 20px}.main-tabs{margin:24px 0}.entitlement-panel{margin-bottom:20px}.stat{border:1px solid var(--row-border);border-radius:12px;box-shadow:none}.stats{gap:16px}
-.inventory-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:24px 0}.inventory-heading h2{margin:0}.inventory-heading input{max-width:360px;width:100%}
-.monitor-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:18px}.inventory-card{min-width:0;background:var(--panel2);border:1px solid var(--row-border);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:18px}.card-title{display:flex;justify-content:space-between;gap:10px}.card-title h3{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}.card-title .meta{font-size:12px}.card-arrow{color:var(--muted);font-size:22px}
-.protection-count{padding:16px;background:var(--protected-start);border:1px solid var(--protected-border);border-radius:10px;display:flex;flex-direction:column;gap:8px;color:var(--protected-text)}.protection-count strong{font-size:36px;line-height:1.1}.protection-count small{font-size:14px;font-weight:400}.protection-count .meta{font-size:11px;color:inherit;opacity:.8}.card-metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card-metrics>div{display:flex;flex-direction:column;gap:6px}.card-metrics span,.card-metrics small{font-size:11px;color:var(--muted)}.card-metrics b{font-size:22px}.card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}.card-actions button{padding:9px 11px;font-size:12px}
-.item-row{border-bottom:1px solid var(--row-border);padding:18px 12px;gap:16px}.item-name{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere}.protected-badge{border-radius:6px;font-size:11px;white-space:nowrap}.qty{white-space:nowrap}.detail-stats{margin:24px 0}.detail-stats .protected-stat{border-color:var(--protected-border)}.compare-panel{border-radius:12px}.query-result{border:1px solid var(--row-border);border-radius:12px;margin-top:16px;padding:18px}.query-result summary{cursor:pointer}.history-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--row-border)}.history-row>div{min-width:0;overflow-wrap:anywhere}.history-row p{margin:5px 0}.history-row small{color:var(--muted)}#adminQueryResult{max-height:70vh;overflow:auto}#queryView label{display:block;margin:18px 0 8px}
-@media(max-width:640px){.shell{padding:12px}.panel{padding:16px;border-radius:12px}.top{align-items:flex-start}.head-actions{gap:6px}.head-actions button,.head-actions a{font-size:11px;padding:7px}.brand-copy h1{font-size:20px}.inventory-heading{flex-direction:column;align-items:stretch}.inventory-heading input{max-width:none}.monitor-list{grid-template-columns:1fr}.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat b{font-size:25px}.tabs button{padding:9px 12px;font-size:13px}.item-row{font-size:13px;padding:14px 0;grid-template-columns:minmax(0,1fr) auto}.history-row{align-items:flex-start}.protected-badge{font-size:10px}.card-actions button{flex:1}.theme-picker{font-size:11px}#detailTitle{overflow-wrap:anywhere}.table-wrap{overflow:auto}}
-.monitor-list{border:0;border-radius:0}.query-result pre{white-space:pre-wrap;overflow-wrap:anywhere}.entitlement-card{display:flex;align-items:center;gap:16px;border-radius:10px}.entitlement-card h3{margin:0}.detail-head h2{font-size:22px}.detail-head{gap:12px}.detail-head p:empty{display:none}
-@media(max-width:640px){#monitorView>.stats{grid-template-columns:1fr 1fr}.stat{padding:12px}.detail-head{position:relative}.detail-head>div{padding-right:0}.detail-head h2{font-size:18px;margin:12px 0;line-height:1.5}.detail-head #deleteMonitor{font-size:11px;padding:7px 10px;align-self:flex-end}.detail-stats{margin:14px 0}.entitlement-card{padding:10px 14px}.top{gap:12px}.inventory-heading{margin:18px 0}.inventory-card{padding:16px}}
-
-/* 新增数量与主数量并排，时间单独占一行。 */
-.protection-count{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center}.protection-count>.protection-label{grid-column:1;font-size:14px}.protection-count>strong{grid-column:1;overflow-wrap:anywhere}.protection-count>.meta{grid-column:1/-1}.protection-growth{grid-column:2;grid-row:1/3;display:grid;gap:12px;align-self:center}.protection-growth>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}.protection-growth span{font-size:11px}.protection-growth b{font-size:15px;font-variant-numeric:tabular-nums;line-height:1.2}
-
-.monitor-empty{display:grid;justify-items:center;align-content:center;gap:12px;min-height:130px;padding:20px;text-align:center}.monitor-empty strong{font-weight:600;color:var(--text)}.monitor-empty button{min-height:40px}
-#subscriptionTools>div{min-width:0;flex:1}#subscriptionTools input{width:100%}
-
-/* 详情页让目标和物品先出现，时间、取消监控等次要动作不独占一行。 */
-.detail-sr-title {position:absolute!important;width:1px;height:1px;padding:0!important;margin:-1px!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#detailView .detail-head {display:flex;flex-direction:column;align-items:stretch;gap:3px}
-.detail-actions {display:flex;justify-content:space-between;align-items:center;gap:10px}
-#detailView .detail-actions button {padding:6px 10px;min-height:36px;font-size:13px;border-width:1px}
-#detailView .detail-actions #deleteMonitor {align-self:center;background:transparent;color:var(--danger-text);border-color:var(--row-border);font-size:12px}
-#detailView .detail-head h2 {margin:6px 0 0;line-height:1.35;overflow-wrap:anywhere}
-#detailMeta {margin:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.detail-filterbar {display:flex;flex-wrap:wrap;align-items:center;gap:7px 18px;margin:12px 0 5px}
-.detail-filterbar .search-wrap {flex:1 1 165px}
-.detail-filterbar .meta {display:flex;align-items:center;gap:4px;margin:0;min-height:32px;white-space:nowrap}
-#itemResultMeta {font-size:12px}
-@media(max-width:680px){
- #detailView {margin-top:10px}
- #detailView .detail-stats {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 6px}
- #detailView .detail-stats .stat {padding:7px 9px;min-width:0}
- #detailView .detail-stats .stat span {font-size:12px}
- #detailView .detail-stats .stat b {font-size:22px;line-height:1.2;margin-top:3px}
- #detailView .detail-stats .stat:last-child {grid-column:1/-1;display:flex;align-items:baseline;gap:7px;padding:3px 0;border:0;background:transparent}
- #detailView .detail-stats .stat:last-child b {font-size:12px!important;font-weight:500;margin:0;color:var(--muted)}
- #detailView .tabs {gap:5px;margin:8px 0}
- #detailView .tabs button {padding:7px 9px;min-height:36px}
- .detail-filterbar input[type=search] {padding:8px 10px;min-height:38px}
- .detail-filterbar .meta {font-size:12px}
+/* 控制台保留的通用工具。仓库、详情与管理后台分别由对应的样式表管理。 */
+body::before,body::after { display:none; }
+textarea { display:block; width:100%; resize:vertical; line-height:1.8; box-sizing:border-box; }
+.table-wrap { overflow:auto; }
+.detail-sr-title {
+  position:absolute!important; width:1px; height:1px; padding:0!important;
+  margin:0!important; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+#monitorView #message:empty, #detailView #detailMeta:empty { display:none; }
+#monitorView .monitor-empty { text-align:center; }
+#activationCard summary { cursor:pointer; }
+#activationCard[open] { flex-basis:100%; }
+#activationCard .activation-row>* { min-height:44px; }
+#activationCard .activation-feedback:empty { margin:0; }
+#activationReceipt:empty {
+  position:absolute; margin:0; padding:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
 }
 
-/* 紧凑的目标列表：订阅总数不随搜索变化，数量旁保留各自的观察周期。 */
-#entitlementPanel {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:8px 0 12px}
-#entitlementPanel .entitlement-card {border:0;background:transparent;padding:0;gap:8px}
-#entitlementPanel .activation-card {padding:0;border:0;background:transparent}
-#activationCard summary {color:var(--blue);cursor:pointer;font-size:13px;padding:7px 0}
-#activationCard[open] {flex-basis:100%}
-#redeemCodeForm {max-width:430px}
-#redeemCodeForm label {display:block;margin:6px 0;font-size:13px;color:var(--text)}
-#activationCard .activation-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px}
-#activationCard .activation-row>* {min-height:44px}
-#activationCode[aria-invalid=true] {border-color:var(--danger-text)}
-#activationCard .activation-feedback {color:var(--danger-text);margin:6px 0;font-size:13px}
-#activationCard .activation-help {margin:7px 0;font-size:12px;color:var(--muted)}
-#activationReceipt {flex-basis:100%;width:fit-content;margin:0;color:var(--success-text);background:var(--success-bg);border-radius:8px;padding:8px 12px;font-size:14px}
-#activationReceipt:empty {position:absolute;margin:-1px;padding:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#activationCard .activation-feedback:empty {margin:0}
-#monitorView>.pager[hidden] {display:none}
-#monitorView .inventory-heading {align-items:end;margin:0 0 14px}
-.inventory-heading h2 {font-size:19px}
-.monitor-meta {display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:5px}
-.monitor-meta b,.monitor-meta>strong {color:var(--text);font-variant-numeric:tabular-nums}
-.monitor-meta>strong[hidden]{display:none}
-.monitor-schedule {font-size:11px;margin:4px 0 0;color:var(--muted)}
-#monitorView #message:empty {display:none}
-#monitorView .card-title {align-items:flex-start}
-#monitorView .card-title>div {min-width:0}
-#monitorView .card-title h3 {margin:0 0 3px;font-size:16px}
-.card-round {display:inline-flex;align-items:center;min-height:32px;flex:none;color:var(--blue);font-size:12px;white-space:nowrap;text-decoration:none}
-.card-round:hover {text-decoration:underline}
-#monitorView .inventory-card {gap:12px;padding:15px}
-#monitorView .protection-count {padding:10px 12px;gap:3px 10px}
-#monitorView .protection-count>strong {font-size:28px}
-#monitorView .protection-growth {gap:7px}
-#monitorView .card-metrics {gap:8px}
-#monitorView .card-metrics>div {gap:2px}
-#monitorView .card-metrics b {font-size:18px}
-#monitorView .card-metrics time,#monitorView .card-stamp,#monitorView .card-stamp time {color:var(--muted);font-size:11px}
-#monitorView .card-actions {align-items:center;gap:7px}
-#monitorView .card-actions button {min-height:38px}
-.card-stamp {margin-right:auto}
-@media(max-width:680px){
- #monitorView {padding:13px}
- #monitorView .inventory-heading {align-items:stretch;gap:10px;margin-bottom:11px}
- #monitorSearch {padding:8px 11px;min-height:40px}
- .monitor-meta {gap:3px 10px}
- #monitorView .inventory-card {gap:9px;padding:12px}
- #monitorView .card-actions button {flex:0 1 auto}
- #monitorView .card-title h3 {font-size:15px}
- #monitorView .protection-count .meta {grid-column:1/-1}
+/* 查询记录仍支持另开标签、浏览器后退和返回上次阅读位置。 */
+.query-history-open,.query-back { display:inline-flex; align-items:center; min-height:44px; color:var(--blue); text-underline-offset:4px; }
+.query-history-open { flex-shrink:0; padding:0 8px; }
+.query-result summary { cursor:pointer; }
+.query-result pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#adminQueryResult { max-height:70vh; overflow:auto; }
+#queryRecordTitle { margin:8px 0; overflow-wrap:anywhere; }
+#queryRecordBody { margin-top:12px; }
+#queryRecordBody:empty { display:none; }
+#queryRecordStatus:empty { margin:0; }
+
+/* 筛选时保持搜索和关闭按钮的位置，长清单只滚动物品。 */
+dialog#warehouseResults {
+  max-height:min(800px,100dvh - 48px);
+  margin:max(24px,50dvh - 400px) auto auto;
 }
-
-.snapshot-context {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:12px 0 0;padding:8px 10px;background:var(--summary);color:var(--text);border-left:3px solid var(--blue);border-radius:7px}
-.snapshot-context[hidden] {display:none}
-.snapshot-context>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px}
-.snapshot-context time {font-size:12px;color:var(--muted)}
-#detailView .snapshot-context button {font-size:12px;min-height:38px;padding:5px 8px}
-
-.inventory-results-bar{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin:4px 0}.inventory-results-bar #itemResultMeta{margin:0 auto 0 0}.inventory-results-bar select{width:auto;max-width:100%;min-height:40px}.inventory-results-bar button,.inventory-more{min-height:44px}.inventory-more{display:block;margin:12px auto}.inventory-more[hidden],.inventory-results-bar [hidden]{display:none}.item-row:focus-visible{outline:2px solid var(--accent,currentColor);outline-offset:-2px}
-
-/* 查询记录的链接可在新标签打开；记录页不混入发起查询的表单。 */
-.query-history-open,.query-back {display:inline-flex;align-items:center;min-height:44px;color:var(--blue);text-underline-offset:3px}
-.query-history-open {flex-shrink:0;padding:0 8px}
-#queryRecordTitle {margin:8px 0;overflow-wrap:anywhere}
-#queryRecordBody {margin-top:12px}
-#queryRecordBody:empty {display:none}
-#queryRecordStatus:empty {margin:0}
+#warehouseResults .warehouse-dialog-content {
+  display:flex; flex-direction:column; gap:12px; max-height:inherit;
+}
+#warehouseResults .warehouse-dialog-content > :not(#warehouseResultScroll) {flex:none}
+#warehouseResults #warehouseResultControls {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:12px;
+}
+#warehouseResults #warehouseResultControls label {min-height:44px}
+#warehouseResults #warehouseResultLocked {align-self:center}
+#warehouseResults .warehouse-result-summary {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px;
+}
+#warehouseResults #warehouseResultReset {flex:none; padding:8px 0; color:var(--accent); background:none}
+#warehouseResultScroll {overflow:auto; min-height:48px}
+#warehouseResultScroll:has(#warehouseResultList:empty) {display:none}
+#warehouseResultScroll:focus-visible {outline:2px solid var(--focus); outline-offset:4px}
+#warehouseResultScroll #warehouseResultMore {width:100%; margin-top:12px}
+#warehouseResultList .warehouse-result-row {line-height:24px}
+#warehouseResultList .warehouse-result-row b {font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap}
+#warehouseResultList .warehouse-result-row:has(span + span:empty) {grid-template-columns:minmax(0,1fr) auto}
+#warehouseResultList .warehouse-result-row span + span:empty {display:none}
+@media(max-width:600px) {
+  #warehouseResults #warehouseResultControls {grid-template-columns:minmax(0,1fr) auto}
+  #warehouseResults #warehouseResultTime {grid-column:1/-1}
+  #warehouseResults :is(#warehouseResultTime,#warehouseResultQuery) {font-size:16px}
+}
+@media(max-height:520px) {
+  #warehouseResults .warehouse-dialog-content {max-height:none; gap:8px; padding:16px}
+}

@@ -164,7 +164,7 @@ def run(channel, report, baseline):
                         and result["stable_on_reload"]
                         and not result["active_paid_query_control"]
                     )
-                    expect(page).to_have_title("本地历史03 · 查询记录 · CS2 Inventory")
+                    expect(page).to_have_title("本地历史03 · 查询记录 · 0CD")
                     page.go_back()
                     expect(page.locator("#queryHistoryPage")).to_have_text("2 / 2")
                     expect(

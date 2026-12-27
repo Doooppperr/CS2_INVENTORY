@@ -1,26 +1,107 @@
-.operations-overview{display:grid;gap:12px;min-width:0;color:var(--text)}
-.operations-overview [hidden]{display:none}
-.ops-heading,.ops-actions,.ops-service{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
-.ops-heading h2,.ops-heading h3,.ops-feedback p,.ops-times,.ops-service{margin:0}
-.ops-heading h2{font-size:20px}.ops-heading h3{font-size:18px}.ops-heading>span,.ops-times,.ops-service{color:var(--muted);font-size:13px}
-.ops-batch{padding:clamp(14px,2.5vw,24px);border:1px solid var(--row-border);border-radius:12px;background:var(--panel)}
-.ops-state{padding:3px 9px;border-radius:6px;background:var(--panel2);color:var(--text);font-size:13px}
-.ops-state[data-state=completed],.ops-state[data-state=running]{background:var(--active);color:var(--blue)}
-.ops-state[data-state=completed_with_errors],.ops-state[data-state=failed]{background:var(--protected-start);color:var(--protected-text)}
-.ops-times{margin-top:6px;line-height:1.6;overflow-wrap:anywhere}
-.batch-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 12px;gap:7px}
-.batch-totals>div{display:grid;gap:4px;padding:8px 10px;border-left:2px solid var(--row-border)}
-.batch-totals dt{font-size:12px;color:var(--muted);line-height:1.25}.batch-totals dd{margin:0;font-size:clamp(19px,2.2vw,26px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
-.batch-totals .has-failures{border-color:var(--protected-border)}.has-failures dd{color:var(--protected-text)}
-.ops-actions{justify-content:flex-start;margin-top:9px}
-.ops-actions a,.ops-service a{display:inline-flex;min-height:44px;align-items:center;gap:5px;font-size:14px;font-weight:650;color:var(--blue);text-underline-offset:3px}
-.ops-actions #batchFailures{padding:7px 11px;border-radius:7px;background:var(--protected-start);color:var(--protected-text);text-decoration:none}
-.ops-actions #batchFailures:hover{text-decoration:underline}
-.ops-service{justify-content:flex-start;padding:10px 0;gap:3px 20px}.ops-service b{color:var(--text);font-weight:650}
-.ops-feedback{display:flex;align-items:center;gap:12px;padding:8px 0}.ops-feedback button{min-height:44px}
-.ops-diagnostics{padding:0 12px;border:1px solid var(--row-border);border-radius:8px;background:var(--panel2)}
-.ops-diagnostics summary{min-height:44px;align-content:center;cursor:pointer;font-weight:650}
-.ops-diagnostics summary span{margin-left:8px;color:var(--protected-text);font-size:13px}
-.ops-diagnostics dl{margin:0 0 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px 18px}
-.ops-diagnostics dl>div{padding:6px 0;border-top:1px solid var(--row-border)}.ops-diagnostics dt{color:var(--muted);font-size:13px}.ops-diagnostics dd{margin:2px 0;color:var(--text);font-size:14px}
-@media(max-width:480px){.ops-heading h2{font-size:18px}.ops-batch{padding:12px}.batch-totals{gap:2px}.batch-totals>div{padding:4px 5px}.ops-actions{gap:5px 12px}.ops-service{display:grid;gap:3px}}
+/* 实时进度、每日计划和存储共用直接可读的统计列。 */
+#adminOverviewPage { min-width: 0; display: block; }
+#adminStatus { min-width: 0; }
+#adminStatus :is(.ops-feedback, .ops-heading) {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+#adminStatus :is(h2, p, dt, dd, dl) { margin: 0; }
+#adminStatus #batchHeading { font: 600 18px/24px var(--ui-font); }
+#adminStatus .ops-heading { min-height: 44px; }
+#adminStatus #batchState { font-size: 14px; font-weight: 500; color: var(--muted); }
+#adminStatus #batchState:is([data-state="failed"], [data-state="completed_with_errors"], [data-state="running"]),
+#adminStatus :is(#batchUnfinished, #quotaState) { color: var(--accent); }
+#adminStatus .ops-times { font-size: 14px; color: var(--muted); }
+#adminOverviewPage #refreshBatch {
+  color: var(--muted);
+  background: transparent;
+  margin-left: auto;
+  padding: 8px;
+  width: 44px;
+}
+#adminOverviewPage #refreshBatch:is(:hover, :focus-visible) { background: var(--hover); color: var(--text); }
+#adminStatus[aria-busy="true"] #refreshBatch { cursor: progress; color: var(--accent); }
+#adminStatus :is(.batch-totals, .ops-service, #overviewMetrics),
+#adminOverviewPage #diskUsage dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  padding: 0;
+  margin: 32px 0 0;
+}
+#adminStatus :is(.batch-totals, .ops-service, #overviewMetrics) > div,
+#adminOverviewPage #diskUsage dl > div {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+#adminOverviewPage dt { color: var(--muted); font: 400 14px/20px var(--ui-font); }
+#adminOverviewPage :is(#adminStatus, #diskUsage) dd {
+  color: var(--text);
+  font: 500 16px/24px var(--ui-font);
+  margin: 0;
+}
+#adminStatus #batchTotals dd { font: 600 18px/24px var(--ui-font); }
+#adminStatus #batchUnfinished { margin-top: 16px; }
+#adminStatus dd a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: inherit;
+  font: inherit;
+  position: relative;
+  text-decoration: none;
+}
+#adminStatus dd a[href]::after { content: ""; position: absolute; inset: -8px; }
+#adminStatus dd a[href]:is(:hover, :focus-visible), #adminStatus #batchFailures[href] { color: var(--accent); }
+#adminStatus dd a:not([href]) { cursor: default; }
+#adminStatus dd a:not([href]) svg { display: none; }
+#adminStatus .ops-service a svg { color: var(--muted); }
+#adminStatus .ops-service { margin-top: 40px; }
+#adminStatus #overviewDiagnostics { margin-top: 32px; }
+#adminStatus #overviewDiagnostics summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  width: fit-content;
+  color: var(--text);
+  cursor: pointer;
+  font: 600 18px/24px var(--ui-font);
+}
+#adminStatus #overviewDiagnostics summary::-webkit-details-marker { display: none; }
+#adminStatus #overviewDiagnostics[open] .ui-icon { rotate: 180deg; }
+#adminStatus #quotaState { font: 500 14px/20px var(--ui-font); }
+#adminStatus #quotaState:empty { display: none; }
+#adminStatus #overviewMetrics { margin-top: 16px; }
+#adminStatus #overviewMetrics dd { font: 400 14px/20px var(--ui-font); }
+#adminOverviewPage #diskUsage { margin: 40px 0 0; }
+#adminOverviewPage #diskUsage:first-child { margin: 0 0 40px; }
+#adminOverviewPage #diskUsage h2 { font: 600 18px/24px var(--ui-font); margin: 0; }
+#adminOverviewPage #diskUsage dl { margin-top: 24px; }
+@media (hover: hover) and (pointer: fine) {
+  #adminStatus:not(:hover, :focus-within) #refreshBatch { opacity: 0; }
+}
+@media (max-width: 1080px) {
+  #adminStatus :is(.ops-service, #overviewMetrics), #adminOverviewPage #diskUsage dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  #adminStatus .ops-heading { gap: 8px; }
+  #adminStatus #batchTotals { margin-top: 24px; gap: 12px; }
+  #adminStatus .ops-service { margin-top: 32px; }
+  #adminStatus :is(.ops-service, #overviewMetrics), #adminOverviewPage #diskUsage dl { gap: 20px 16px; }
+  #adminStatus .ops-service > div:first-child { grid-column: 1 / -1; }
+  #adminStatus .ops-service { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #adminStatus :is(.ops-service, .batch-totals, #overviewMetrics) > div, #adminOverviewPage #diskUsage dl > div { gap: 4px; }
+  #adminOverviewPage #diskUsage { margin-top: 32px; }
+  #adminOverviewPage #diskUsage dd { font: 500 14px/20px var(--ui-font); }
+}
+@media (max-width: 380px) {
+  #adminStatus .ops-service { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #adminStatus #overviewMetrics { grid-template-columns: 1fr; gap: 16px; }
+  #adminStatus #batchHeading { flex: 1; }
+  #adminStatus #overviewDiagnostics summary { flex-wrap: wrap; }
+}
