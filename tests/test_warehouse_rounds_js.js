@@ -127,6 +127,9 @@ test('历史来源、无观测、首扫状态互相独立',()=>{
   assert.equal(f.scanNotice({initial_scan_status:'failed',scan_status:'private'}),'库存未公开');
   assert.equal(f.scanNotice({initial_scan_status:'failed',scan_status:'failed'}),'首扫失败');
   assert.equal(f.scanNotice({scan_status:'failed',last_error:'raw'}),'本轮扫描失败');
+  assert.equal(f.scanNotice({inventory_notice:'failed'}),'本轮扫描失败');
+  assert.equal(f.scanNotice({inventory_notice:'private',initial_scan_status:'failed'}),'库存未公开');
+  assert.equal(f.scanNotice({inventory_notice:'unrecognized'}),'');
   assert.equal(f.scanNotice({scan_status:'partial'}),'');
   const view=f.visibleInventory({inventory_sections:{protected:{total_items:null,items:[]}}},
     {only:true,matches:()=>true,limit:40});

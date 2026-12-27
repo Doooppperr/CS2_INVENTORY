@@ -14,7 +14,7 @@ from werkzeug.security import generate_password_hash
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from cs2_inventory.database import db
-from cs2_inventory.models import ScanJob
+from cs2_inventory.models import ScanBatch, ScanJob
 from tests.test_inventory_timeline import asset
 from tests.test_subscription_scans import NOW, SubscriptionScanTests
 
@@ -151,6 +151,34 @@ def run(channel, screenshots):
             expect(page.locator(".locked-open strong")).to_have_text("3")
             expect(page.locator("#monitorSummary [data-total]")).to_have_text("3")
             assert "include_protected_summary" not in page.url
+        # 失败的定时轮保留上一轮三件，列表和详情都要经过真实用户的响应裁剪。
+        batch = ScanBatch(kind="daily", slot_key="2026-12-26-R5", status="completed_with_errors",
+                          total_jobs=1, failed_jobs=1)
+        db.session.add(batch)
+        db.session.flush()
+        failed = ScanJob(target_id=fixture.target.id, steamid=fixture.target.steamid, kind="daily_light",
+                         batch_id=batch.id, status="failed", finished_at=NOW - timedelta(hours=1))
+        db.session.add(failed)
+        for reason, label, kind in (
+            ("IncompleteRead(33 bytes read)", "本轮扫描失败", "interrupted"),
+            ('steamwebapi: HTTP 403: {"error":"PRIVATE"}', "库存未公开", "closed"),
+        ):
+            failed.error = reason
+            db.session.commit()
+            for page, count in viewers:
+                page.reload(wait_until="networkidle")
+                expect(page.locator("#monitorList")).to_contain_text(label)
+                expect(page.locator("#monitorSummary")).to_contain_text("已有黄锁")
+                expect(page.locator(".locked-open strong")).to_have_text("3")
+                expect(page.locator("body")).not_to_contain_text(reason)
+                capture(page, f"{kind}-card-{count}")
+                page.locator(".locked-open").click()
+                expect(page.locator("#detailProgress")).to_have_text(label)
+                expect(page.locator("#detailProtected")).to_have_text("3")
+                expect(page.locator("#inventoryRound option")).to_have_count(2)
+                capture(page, f"{kind}-detail-{count}")
+                page.locator("#backDetail").click()
+                expect(page.locator(".locked-open strong")).to_have_text("3")
         assert not errors, errors
         print("PASS: first=2/1, admin=5, scheduled=3/3, compare=2→3/1→3")
 

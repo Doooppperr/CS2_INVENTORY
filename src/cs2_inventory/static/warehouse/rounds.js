@@ -14,8 +14,9 @@
     const first = initialLabel(row.initial_scan_status);
     if (first && row.initial_scan_status !== 'failed') return first;
     if (row.updating) return '扫描中';
-    if (row.scan_status === 'private') return '库存未公开';
-    return first || (row.scan_status === 'failed' ? '本轮扫描失败' : '');
+    const notice = row.inventory_notice || row.scan_status;
+    if (notice === 'private') return '库存未公开';
+    return first || (notice === 'failed' ? '本轮扫描失败' : '');
   }
 
   // 只观察本人的首次任务。切换到后台时停止读取，任务结束后合并刷新一次列表。

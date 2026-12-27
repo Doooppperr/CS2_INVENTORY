@@ -140,6 +140,9 @@ def _public_state(snapshot, view, issue):
             status, error = "failed", "扫描已取消"
         elif status in {"private", "failed"}:
             error = "已私密" if status == "private" else "扫描失败"
+    # 普通用户收到的响应会移除诊断字段。只传本次可见结果中需要提示的两种情况。
+    if status in {"private", "failed"}:
+        view["inventory_notice"] = status
     view.update(scan_status=status, last_error=error, updating=False, last_scan_at=stamp, last_success_at=success,
                 **scan_status_details(status, last_error=error))
 

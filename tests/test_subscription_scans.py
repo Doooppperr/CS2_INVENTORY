@@ -308,6 +308,7 @@ class SubscriptionScanTests(unittest.TestCase):
         self.assertNotEqual(detail["revision"], before)
         self.assertFalse(detail["monitor"]["updating"])
         self.assertEqual(detail["monitor"]["initial_scan_status"], "failed")
+        self.assertEqual(detail["monitor"]["inventory_notice"], "failed")
         self.assertIsNone(detail["snapshot"])
 
     def test_attention_and_errors_follow_only_the_viewers_latest_visible_result(self):
@@ -324,6 +325,11 @@ class SubscriptionScanTests(unittest.TestCase):
         self.target.scan_status, self.target.last_error = "private", "另一位用户的错误"
         db.session.commit()
         self.assertEqual(attention(), (0, 1))
+        failed = self.b.get(url).json["items"][0]
+        self.assertEqual(failed["inventory_notice"], "private")
+        self.assertNotIn("inventory_notice", self.a.get(self.url).json["monitor"])
+        self.assertNotIn("scan_status", failed)
+        self.assertNotIn("steamwebapi", str(failed))
         mine = target_public(self.target, user=self.user)
         self.assertEqual((mine["scan_status"], mine["last_error"]), ("ready", None))
         self.assertEqual(mine["last_scan_at"], beijing_iso(good.scanned_at))
@@ -343,6 +349,7 @@ class SubscriptionScanTests(unittest.TestCase):
         shared = self.scheduled(-9, ["101"])
         self.assertEqual(attention(), (0, 0))
         self.assertNotIn("initial_scan_status", self.b.get(self.url).json["monitor"])
+        self.assertNotIn("inventory_notice", self.b.get(self.url).json["monitor"])
         shared.coverage = "partial"
         db.session.commit()
         self.assertEqual(attention(), (1, 1))
@@ -365,6 +372,11 @@ class SubscriptionScanTests(unittest.TestCase):
         card = target_public(self.target, user=self.user)
         self.assertEqual((card["scan_status"], card["last_error"]), ("failed", "扫描失败"))
         self.assertEqual(card["last_scan_at"], beijing_iso(failed))
+        for visible in (self.a.get(url).json["items"][0], self.a.get(self.url).json["monitor"]):
+            self.assertEqual(visible["inventory_notice"], "failed")
+            self.assertNotIn("scan_status", visible)
+            self.assertNotIn("supplier", str(visible))
+        self.assertNotIn("inventory_notice", self.b.get(self.url).json["monitor"])
         self.assertEqual(card["total_items"], 1)
         self.assertEqual(target_public(self.target, user=self.second)["scan_status"], "ready")
 
