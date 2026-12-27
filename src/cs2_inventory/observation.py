@@ -1,8 +1,11 @@
 """扫描证据、身份与质量判定；不把缺失等同于移除。"""
 from __future__ import annotations
 
+import gzip
 import json
 import re
+from copy import deepcopy
+from functools import lru_cache
 
 QUALITY_MESSAGES = {
     "api_refresh_incomplete": "本轮 API 分区尚未全部更新，保留各分区上次成功结果",
@@ -80,15 +83,29 @@ def scan_status_details(status, quality=None, last_error=None):
     return {"scan_label": label, "scan_detail": detail}
 
 
-def snapshot_metadata(snapshot):
-    """从同一份不可变快照读取校验证据和落库时的分区统计。"""
-    import gzip
+def _read_metadata(blob):
+    payload = json.loads(gzip.decompress(blob))
+    quality = payload.get("quality")
+    if isinstance(quality, dict) and "comparable" in quality:
+        totals = {name: {"total_items": section.get("total_items")}
+                  for name, section in (payload.get("inventory_sections") or {}).items()}
+        return quality, totals
 
+
+# 列表、汇总和详情会重复读取相同内容。复用解压结果，筛选和访问权限始终重新计算。
+_cached_metadata = lru_cache(maxsize=512)(_read_metadata)
+
+
+def snapshot_metadata(snapshot):
+    """只取扫描证据和分区件数。按压缩内容区分版本，调用方可独立补充展示字段。"""
     try:
-        payload = json.loads(gzip.decompress(snapshot.payload_gzip))
-        quality = payload.get("quality")
-        if isinstance(quality, dict) and "comparable" in quality:
-            return quality, payload.get("inventory_sections") or {}
+        blob = snapshot.payload_gzip
+        if isinstance(blob, bytes) and len(blob) <= 16384:
+            metadata = deepcopy(_cached_metadata(blob))
+        else:
+            metadata = _read_metadata(blob)
+        if metadata is not None:
+            return metadata
     except (OSError, ValueError, TypeError):
         pass
     codes = error_reason_codes(json.loads(snapshot.errors_json or "[]"))

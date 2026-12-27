@@ -11,7 +11,7 @@ from cs2_inventory.database import db
 from cs2_inventory.inventory_metrics import card_metrics, section_totals, stored_totals
 from cs2_inventory.inventory_views import inventory_sources, inventory_view
 from cs2_inventory.models import SnapshotItem
-from cs2_inventory.observation import snapshot_quality
+from cs2_inventory.observation import snapshot_metadata, snapshot_quality
 from cs2_inventory.services import snapshot_public
 from tests import test_api_inventory as fixtures
 from tests.test_admin_scans import START
@@ -66,6 +66,26 @@ class InventoryMetricsTests(unittest.TestCase):
             result = client.get("/api/monitors?include_protected_summary=1").get_json()
             self.assertFalse(read.call_args.args[0])
         self.assertEqual(result["protected_summary"], {"items": 0, "observed": 1, "accounts": 0, "total": 1})
+
+    def test_metadata_is_content_based_and_does_not_share_mutable_fields(self):
+        latest = snapshot(self.target, START, 4, 1)
+        payload = json.loads(gzip.decompress(latest.payload_gzip))
+        payload["inventory_sections"] = {"protected": {"total_items": 4, "items": [{"name": "示例"}]}}
+        latest.payload_gzip = gzip.compress(json.dumps(payload).encode())
+        with patch("cs2_inventory.observation.gzip.decompress", wraps=gzip.decompress) as read:
+            quality, totals = snapshot_metadata(latest)
+            quality["api_contexts"]["protected"]["complete"] = False
+            quality["messages"] = ["仅本次请求"]
+            totals["protected"]["total_items"] = 99
+            quality, totals = snapshot_metadata(latest)
+            self.assertEqual(read.call_count, 1)
+            self.assertTrue(quality["api_contexts"]["protected"]["complete"])
+            self.assertNotIn("messages", quality)
+            self.assertEqual(totals, {"protected": {"total_items": 4}})
+            payload["inventory_sections"]["protected"]["total_items"] = 5
+            latest.payload_gzip = gzip.compress(json.dumps(payload).encode())
+            self.assertEqual(snapshot_metadata(latest)[1]["protected"]["total_items"], 5)
+            self.assertEqual(read.call_count, 2)
 
     def test_selecting_current_and_comparison_days_skips_unrelated_payloads(self):
         rows = [snapshot(self.target, START - timedelta(days=day), 20-day, 2) for day in range(15)]
