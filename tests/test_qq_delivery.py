@@ -341,9 +341,26 @@ class QQDeliveryTests(unittest.TestCase):
                 db.session.flush()
                 row = delivery.enqueue_test(group)
                 db.session.commit()
-                self.assertTrue(delivery.dispatch_once())
+                with patch("cs2_inventory.qq_admin.utcnow", return_value=as_utc(group.updated_at)):
+                    self.assertTrue(delivery.dispatch_once())
                 self.assertEqual((row.status, row.error), ("failed", "本群未开启主动消息"))
                 self.assertIs(group.can_send, allowed)
+
+    def test_permission_denial_clears_stale_permission_despite_another_groups_message(self):
+        def reject(*args):
+            with self.app.app_context():
+                handle_qq_event("GROUP_AT_MESSAGE_CREATE", {
+                    "group_openid": "group-B", "content": "普通消息",
+                })
+            raise MockQQError("本群未开启主动消息", code=40034105)
+
+        self.group.can_send = True
+        self.send.side_effect = reject
+        row = delivery.enqueue_test(self.group)
+        db.session.commit()
+        self.assertTrue(delivery.dispatch_once())
+        self.assertEqual((row.status, row.error), ("failed", "本群未开启主动消息"))
+        self.assertIsNone(self.group.can_send)
 
     def test_network_error_keeps_confirmed_permission(self):
         self.group.can_send = True

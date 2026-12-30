@@ -306,7 +306,8 @@ def handle_qq_event(event_type: str, data: dict) -> None:
     if not bot:
         db.session.rollback()
         return
-    bot.callback_at = utcnow()
+    now = utcnow()
+    bot.callback_at = now
     openid = data.get("group_openid")
     if isinstance(openid, str) and 0 < len(openid) <= 128 and openid.strip():
         if event_type == "GROUP_AT_MESSAGE_CREATE":
@@ -318,6 +319,8 @@ def handle_qq_event(event_type: str, data: dict) -> None:
             group = QQGroup.query.filter_by(openid=openid).first()
             if group and isinstance(allowed, bool):
                 group.can_send = allowed
+                # 即使时钟读数相同，重复授权也要推进时间，避免旧请求覆盖本次授权。
+                group.updated_at = max(now, aware_utc(group.updated_at) + timedelta(microseconds=1))
                 if not allowed:
                     _cancel_pending(group, include_test=True)
     db.session.commit()
