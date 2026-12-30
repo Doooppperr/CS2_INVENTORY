@@ -18,6 +18,7 @@ from cs2_inventory.api_inventory import SOURCE_POLICY
 from cs2_inventory.database import db
 from cs2_inventory.extra_scans import AdminScanRun
 from cs2_inventory.models import QuotaUsage, SteamTarget, Subscription, User, utcnow
+from cs2_inventory.qq_admin import handle_qq_event
 from cs2_inventory.qq_models import (
     QQBaseline,
     QQBot,
@@ -310,7 +311,8 @@ class QQDeliveryTests(unittest.TestCase):
         self.assertIs(self.group.can_send, False)
 
     def test_permission_error_preserves_reason_and_allows_manual_retest(self):
-        self.send.side_effect = [MockQQError("本群未开启主动消息，请在群设置中开启"), "ok"]
+        self.group.can_send = True
+        self.send.side_effect = [MockQQError("本群未开启主动消息，请在群设置中开启", code=40034105), "ok"]
         row = delivery.enqueue_test(self.group)
         db.session.commit()
         self.assertTrue(delivery.dispatch_once())
@@ -321,6 +323,35 @@ class QQDeliveryTests(unittest.TestCase):
         with patch.object(delivery, "utcnow", return_value=utcnow() + timedelta(seconds=2)):
             self.assertTrue(delivery.dispatch_once())
         self.assertEqual(retry.status, "sent")
+        self.assertIs(self.group.can_send, True)
+
+    def test_permission_denial_does_not_override_a_concurrent_permission_event(self):
+        def reject(app_id, secret, openid, content):
+            with self.app.app_context():
+                handle_qq_event("GROUP_BOT_PROACTIVE_MSG_CHANGE", {
+                    "group_openid": openid, "allow_proactive_msg": allowed,
+                })
+            raise MockQQError("本群未开启主动消息", code=40034105)
+
+        self.send.side_effect = reject
+        for allowed in (False, True):
+            with self.subTest(allowed=allowed):
+                group = QQGroup(openid=f"group-{allowed}", name="测试群", can_send=True)
+                db.session.add(group)
+                db.session.flush()
+                row = delivery.enqueue_test(group)
+                db.session.commit()
+                self.assertTrue(delivery.dispatch_once())
+                self.assertEqual((row.status, row.error), ("failed", "本群未开启主动消息"))
+                self.assertIs(group.can_send, allowed)
+
+    def test_network_error_keeps_confirmed_permission(self):
+        self.group.can_send = True
+        self.send.side_effect = MockQQError("无法连接 QQ 服务", retryable=True)
+        row = delivery.enqueue_test(self.group)
+        db.session.commit()
+        self.assertTrue(delivery.dispatch_once())
+        self.assertEqual(row.status, "pending")
         self.assertIs(self.group.can_send, True)
 
     def test_blocked_or_unbound_group_cannot_receive_tests(self):

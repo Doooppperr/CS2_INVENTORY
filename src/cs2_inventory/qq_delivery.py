@@ -269,7 +269,8 @@ def dispatch_once() -> bool:
         delivery.status, delivery.error = "failed", "无法读取机器人密钥，请重新配置"
         db.session.commit()
         return True
-    group_id, openid = group.id, group.openid
+    group_id, openid, group_updated_at = group.id, group.openid, group.updated_at
+    callback_at = bot.callback_at
     attempts = delivery.attempts + 1
     values = {"attempts": attempts, "error": None}
     try:
@@ -277,6 +278,12 @@ def dispatch_once() -> bool:
         values.update(status="sent", sent_at=utcnow())
     except QQError as exc:
         values.update(status="failed", error=str(exc))
+        if exc.code == 40034105:
+            # 已是“可发送”时，再次授权只会更新机器人的回调时间。保留并发回调的结果。
+            unchanged = QQBot.query.filter_by(id=1, callback_at=callback_at).exists()
+            QQGroup.query.filter_by(
+                id=group_id, openid=openid, can_send=True, updated_at=group_updated_at,
+            ).filter(unchanged).update({"can_send": None}, synchronize_session=False)
         if exc.retryable and attempts <= len(_RETRY_SECONDS):
             delay = timedelta(seconds=_RETRY_SECONDS[attempts - 1])
             values.update(status="pending", next_attempt_at=utcnow() + delay)
