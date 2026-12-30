@@ -14,7 +14,7 @@ from typing import Any
 
 from flask import current_app
 
-from . import inventory_engine
+from . import inventory_engine, qq_delivery
 from .api_inventory import run_api_inventory_query
 from .app import create_app
 from .dashboard import record_daily_job
@@ -295,6 +295,15 @@ def instant_view(job, unified, alias):
     return data
 
 
+def _queue_qq_changes(observe, result) -> None:
+    """库存已提交。通知失败不能把成功的库存扫描改成失败。"""
+    try:
+        observe(result)
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.warning("QQ inventory notification failed (%s)", type(exc).__name__)
+
+
 def _run_inventory_job(job_id: int) -> None:
     job = db.session.get(ScanJob, job_id)
     if not job:
@@ -324,6 +333,7 @@ def _run_inventory_job(job_id: int) -> None:
             finish_batch(batch_id)
         return
     charged = 0
+    snapshot = None
     query_alias = json.loads(job.result_json or "{}").get("query_alias", "")
     if job.kind == "manual" and job.expires_at is None:
         job.expires_at = utcnow() + timedelta(hours=1)
@@ -384,17 +394,22 @@ def _run_inventory_job(job_id: int) -> None:
         job.status = "failed" if unified.get("_scan_status") in {"private", "failed"} else "completed"
         job.error = "; ".join(unified["errors"])[:2000] if job.status == "failed" else None
         job.finished_at = utcnow()
+        notify = (snapshot is not None and snapshot.scheduled_slot is not None
+                  and unified.get("_scan_status") == "ready")
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
         if same_initial():
             _finish_job(job_id, status="failed", error=str(exc))
+    else:
+        if notify:
+            _queue_qq_changes(qq_delivery.observe_snapshot, snapshot)
     finally:
         finish_batch(batch_id)
 
 
 def process_extra_scan(run_id: int) -> None:
-    """Only the system usage ledger and private tables may be written here."""
+    """加扫不改变普通用户的库存。完整结果可触发超管已订阅的群通知。"""
     run = db.session.get(AdminScanRun, run_id)
     if not run or run.status != "running":
         return
@@ -454,6 +469,9 @@ def process_extra_scan(run_id: int) -> None:
         AdminScanRun.query.filter_by(id=run_id, status="running").update(
             {"status": "failed", "error": "加扫执行失败", "finished_at": utcnow()})
         db.session.commit()
+    else:
+        if quality == "ready":
+            _queue_qq_changes(qq_delivery.observe_extra, run)
 
 
 def _finish_job(job_id: int, *, status: str, error: str | None = None) -> None:
@@ -488,6 +506,18 @@ def process_batch_group(job_ids: list[int]) -> None:
             _run_inventory_job(job_id)
 
 
+def _deliver_qq(app) -> None:
+    """独立发送，等待腾讯响应时不占用两个库存扫描槽。"""
+    while True:
+        try:
+            with app.app_context():
+                if qq_delivery.dispatch_once():
+                    continue
+        except Exception as exc:
+            app.logger.warning("QQ delivery worker failed (%s)", type(exc).__name__)
+        time.sleep(2)
+
+
 def worker_loop(*, once: bool = False) -> None:
     app = create_app()
     with app.app_context():
@@ -496,8 +526,11 @@ def worker_loop(*, once: bool = False) -> None:
             while True:
                 work = claim_next_work()
                 if work is None:
+                    while qq_delivery.dispatch_once():
+                        pass
                     return
                 _process_work(*work)
+        threading.Thread(target=_deliver_qq, args=(app,), name="qq-delivery", daemon=True).start()
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = set()
             while True:

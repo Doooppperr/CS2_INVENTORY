@@ -144,12 +144,16 @@ def create_app(config: type[Config] | dict | None = None) -> Flask:
     app.config["STATE_DIR"].mkdir(parents=True, exist_ok=True)
     from .admin_scans import admin_scans_bp
     from .analysis import register_analysis
+    from .qq_admin import qq_admin_bp
+    from .qq_transport import qq_webhook_bp
     from .warehouse import register_warehouse
     from .workspace import workspace
 
     db.init_app(app)
     app.register_blueprint(workspace)
     app.register_blueprint(admin_scans_bp)
+    app.register_blueprint(qq_admin_bp)
+    app.register_blueprint(qq_webhook_bp)
     register_warehouse(app)
     register_analysis(app)
     with app.app_context():

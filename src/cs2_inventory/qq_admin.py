@@ -122,7 +122,9 @@ def save_bot():
         _clear_binding(bot)
         bot.callback_at = None
         bot.app_id = app_id
-    bot.set_secret(secret)
+    # 原凭据重新验证时保持密文不变，已排队的通知仍属于同一个机器人。
+    if bot.get_secret() != secret:
+        bot.set_secret(secret)
     db.session.commit()
     return jsonify(ok=True)
 
