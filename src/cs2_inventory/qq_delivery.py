@@ -29,6 +29,7 @@ from .qq_models import QQBaseline, QQBot, QQDelivery, QQGroup, QQSubscription
 from .scheduling import as_utc
 
 _RETRY_SECONDS = (10, 60, 300)
+_MESSAGE_BYTES = 1800  # 按 UTF-8 正文分条，包括标题、仓库和页码。
 
 
 def _binding(bot, group, subscription=None):
@@ -123,24 +124,45 @@ def _short(name, limit):
     return name if len(name) <= limit else name[:limit - 1] + "…"
 
 
-def _message(group, target, at, changes):
+def _messages(group, target, at, changes):
     added, removed, protected = changes
-    lines = []
-    for enabled, label, counts in (
+    sections = [(label, counts) for enabled, label, counts in (
         (group.notify_added, "新增", added),
         (group.notify_protected, "新增黄锁", protected),
         (group.notify_removed, "移除", removed),
-    ):
-        if enabled and counts:
-            top = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:3]
-            names = "、".join(f"{_short(name, 32)} ×{count}" for name, count in top)
-            more = f" 等 {len(counts)} 种" if len(counts) > len(top) else ""
-            lines.append(f"{label} {counts.total()} 件　{names}{more}")
-    if not lines:
-        return None
+    ) if enabled and counts]
+    if not sections:
+        return []
     account = f"{_short(target.persona_name, 32)} ({target.steamid})" if target.persona_name else target.steamid
     stamp = as_utc(at).astimezone(BEIJING_TIMEZONE)
-    return "\n".join([f"库存变动 · {stamp:%m-%d %H:%M}", account, *lines])
+    title = f"库存变动 · {stamp:%m-%d %H:%M}"
+    # 为分条序号留出空间。分类总数只出现一次，续页仍标明变动类型。
+    budget = _MESSAGE_BYTES - len(f"{title}\n{account}\n".encode()) - 24
+    pages = []
+    body = ""
+    for label, counts in sections:
+        heading = f"{label} {counts.total()} 件" + ("　" if len(counts) == 1 else "\n")
+        continuation = f"{label}（续）\n"
+        for name, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])):
+            detail = f"{' '.join(name.split())} ×{count}"
+            line = heading + detail
+            if body and len(f"{body}\n{line}".encode()) > budget:
+                pages.append(body)
+                body = ""
+                line = (heading or continuation) + detail
+            # 通常整行换页。只有单件名称本身超过一页才按完整字符拆开。
+            while len(line.encode()) > budget:
+                prefix = line.encode()[:budget].decode(errors="ignore")
+                pages.append(prefix)
+                line = continuation + line[len(prefix):]
+            body = f"{body}\n{line}" if body else line
+            heading = ""
+    pages.append(body)
+    total = len(pages)
+    return [
+        f"{title}{f' ({index}/{total})' if total > 1 else ''}\n{account}\n{page}"
+        for index, page in enumerate(pages, 1)
+    ]
 
 
 def _observe(source, at):
@@ -173,11 +195,16 @@ def _observe(source, at):
         changes = _changes(snapshot, before, previous_at)
         target = db.session.get(SteamTarget, target_id)
         for group, subscription in groups:
-            content = _message(group, target, at, changes)
-            if content:
-                key = f"change:{group.id}:{target_id}:{as_utc(at).isoformat()}:{_binding(bot, group, subscription)}"
+            messages = _messages(group, target, at, changes)
+            if not messages:
+                continue
+            key = f"change:{group.id}:{target_id}:{as_utc(at).isoformat()}"
+            binding = _binding(bot, group, subscription)
+            for index, content in enumerate(messages, 1):
+                part = "" if index == 1 else f":{index}"
                 db.session.execute(insert(QQDelivery).values(
-                    group_id=group.id, target_id=target_id, kind="change", event_key=key, content=content,
+                    group_id=group.id, target_id=target_id, kind="change",
+                    event_key=f"{key}{part}:{binding}", content=content,
                 ).on_conflict_do_nothing(index_elements=[QQDelivery.event_key]))
     db.session.commit()
 

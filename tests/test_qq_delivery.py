@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -256,6 +257,101 @@ class QQDeliveryTests(unittest.TestCase):
         content = QQDelivery.query.one().content
         self.assertIn("新增 4 件", content)
         self.assertNotIn("黄锁物品", content)
+
+    def test_all_item_names_and_counts_are_listed_within_each_category(self):
+        self.subscribe()
+        old = [asset(i, i, f"旧物品{i}") for i in range(1, 11)]
+        delivery.observe_snapshot(self.regular(1, *old))
+        new = [asset(10 + i, i, f"普通物品{i}") for i in range(1, 11)]
+        locked = [asset(20 + i, i, f"黄锁物品{i}", protected=True) for i in range(1, 11)]
+        delivery.observe_extra(self.extra(2, *new, *locked, asset(31, 2, "普通物品1")))
+        content = QQDelivery.query.one().content
+        self.assertEqual(content.splitlines()[2:], [
+            "新增 57 件",
+            *[f"普通物品{i} ×{i}" for i in range(10, 3, -1)],
+            "普通物品1 ×3", "普通物品3 ×3", "普通物品2 ×2",
+            "新增黄锁 55 件",
+            *[f"黄锁物品{i} ×{i}" for i in range(10, 0, -1)],
+            "移除 55 件",
+            *[f"旧物品{i} ×{i}" for i in range(10, 0, -1)],
+        ])
+
+    def test_long_changes_queue_complete_ordered_pages_once_and_retry_in_order(self):
+        self.subscribe()
+        delivery.observe_extra(self.extra(1))
+        names = [f"纪念品 | 测试物品 {i:03d} · {'星' * 23} ⭐（久经沙场）" for i in range(55)]
+        scan = self.regular(2, *[asset(i + 1, 2, name) for i, name in enumerate(names)])
+        delivery.observe_snapshot(scan)
+        delivery.observe_snapshot(scan)
+        rows = QQDelivery.query.order_by(QQDelivery.id).all()
+        self.assertGreater(len(rows), 2)
+        self.assertEqual(len({row.event_key for row in rows}), len(rows))
+        details = []
+        for i, row in enumerate(rows, 1):
+            self.assertLessEqual(len(row.content.encode()), delivery._MESSAGE_BYTES)
+            title, account, section, *items = row.content.splitlines()
+            self.assertEqual(title, f"库存变动 · 12-01 09:02 ({i}/{len(rows)})")
+            self.assertEqual(account, "玩家 (76561198000000001)")
+            self.assertEqual(section, "新增 110 件" if i == 1 else "新增（续）")
+            self.assertTrue(items)
+            details.extend(items)
+        self.assertEqual(details, [f"{name} ×2" for name in names])
+        self.send.side_effect = [MockQQError("网络繁忙", retryable=True)] + ["ok"] * len(rows)
+        now = utcnow() + timedelta(seconds=5)
+        with patch.object(delivery, "utcnow", return_value=now):
+            self.assertTrue(delivery.dispatch_once())
+        with patch.object(delivery, "utcnow", return_value=now + timedelta(seconds=5)):
+            self.assertFalse(delivery.dispatch_once())
+        for index in range(len(rows)):
+            with patch.object(delivery, "utcnow", return_value=now + timedelta(seconds=10 + index * 2)):
+                self.assertTrue(delivery.dispatch_once())
+        self.assertEqual([call.args[3] for call in self.send.call_args_list],
+                         [rows[0].content] + [row.content for row in rows])
+        self.assertTrue(all(row.status == "sent" for row in rows))
+
+    def test_paginated_sections_respect_filters_and_preserve_multibyte_names(self):
+        self.group.notify_added = False
+        long_name = "🔒" * 512
+        changes = (Counter({"忽略": 1}), Counter({"移出物品": 1}), Counter({long_name: 2}))
+        pages = delivery._messages(self.group, self.target, START, changes)
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(len(page.encode()) <= delivery._MESSAGE_BYTES for page in pages))
+        body = "".join(page.split("\n", 2)[2] for page in pages)
+        self.assertNotIn("忽略", body)
+        self.assertEqual(body.replace("新增黄锁（续）\n", ""),
+                         f"新增黄锁 2 件　{long_name} ×2\n移除 1 件　移出物品 ×1")
+
+    def test_subscription_removal_cancels_unsent_parts(self):
+        sub = self.subscribe()
+        delivery.observe_extra(self.extra(1))
+        delivery.observe_extra(self.extra(2, *[asset(i, 1, f"{i:03d} 武器箱") for i in range(1, 201)]))
+        self.assertGreater(QQDelivery.query.count(), 1)
+        self.assertTrue(delivery.dispatch_once())
+        db.session.delete(sub)
+        db.session.commit()
+        with patch.object(delivery, "utcnow", return_value=utcnow() + timedelta(seconds=3)):
+            for _ in range(QQDelivery.query.count() - 1):
+                self.assertTrue(delivery.dispatch_once())
+        self.assertEqual(QQDelivery.query.filter_by(status="cancelled").count(), QQDelivery.query.count() - 1)
+        self.send.assert_called_once()
+
+    def test_a_failed_part_does_not_repeat_or_drop_the_rest(self):
+        sub = self.subscribe()
+        delivery.observe_snapshot(self.regular(1))
+        scan = self.extra(2, *[asset(i, 1, f"{i:03d} 武器箱") for i in range(1, 201)])
+        delivery.observe_extra(scan)
+        rows = QQDelivery.query.order_by(QQDelivery.id).all()
+        self.assertGreater(len(rows), 2)
+        binding = delivery._binding(self.bot, self.group, sub)
+        key = f"change:{self.group.id}:{self.target.id}:{as_utc(scan.finished_at).isoformat()}"
+        self.assertEqual(rows[0].event_key, f"{key}:{binding}")
+        self.send.side_effect = [MockQQError("未通过审核"), RuntimeError()] + ["ok"] * (len(rows) - 2)
+        now = utcnow() + timedelta(seconds=3)
+        for i in range(len(rows)):
+            with patch.object(delivery, "utcnow", return_value=now + timedelta(seconds=2 * i)):
+                self.assertTrue(delivery.dispatch_once())
+        self.assertEqual([row.status for row in rows], ["failed", "failed"] + ["sent"] * (len(rows) - 2))
+        self.assertEqual([call.args[3] for call in self.send.call_args_list], [row.content for row in rows])
 
     def test_queued_message_rechecks_subscription_and_settings(self):
         groups = [self.group] + [QQGroup(openid=f"group-{i}", name="测试") for i in range(6)]
