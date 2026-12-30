@@ -1,7 +1,7 @@
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from cs2_inventory import extra_scans, models  # noqa: F401
+from cs2_inventory import extra_scans, models, qq_models  # noqa: F401
 from cs2_inventory.config import Config
 from cs2_inventory.database import db
 
