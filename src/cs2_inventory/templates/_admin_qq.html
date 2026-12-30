@@ -1,0 +1,135 @@
+<div id="qqStatus" role="status">
+  <span id="qqMessage">正在读取…</span>
+  <button type="button" id="qqRetry" class="ghost" hidden>重新读取</button>
+</div>
+
+<section id="qqGroups" hidden>
+  <div class="qq-bar">
+    <h2 tabindex="-1">通知群</h2>
+    <div class="qq-actions">
+      <button type="button" class="qq-link" id="qqSettings">{{ icon('settings') }}机器人设置</button>
+      <button type="button" class="qq-link" id="qqHistory">{{ icon('clock') }}发送记录</button>
+      <button type="button" id="qqBind">{{ icon('plus') }}<span>绑定 QQ 群</span></button>
+    </div>
+  </div>
+  <div id="qqGroupList"></div>
+  <template id="qqGroupRow">
+    <article class="qq-row">
+      <button type="button" class="qq-link qq-edit" data-action="edit"><span></span>{{ icon('chevron-right') }}</button>
+      <span class="qq-count"></span>
+      <span class="qq-types"></span>
+      <span class="qq-state"></span>
+      <div class="qq-actions qq-secondary">
+        <button type="button" class="qq-link" data-action="test">发送测试</button>
+        <button type="button" class="qq-link" data-action="toggle"></button>
+      </div>
+    </article>
+  </template>
+</section>
+
+<form id="qqBot" hidden>
+  <div class="qq-bar">
+    <h2 tabindex="-1">机器人设置</h2>
+    <a href="https://q.qq.com/" target="_blank" rel="noopener noreferrer">QQ 开放平台{{ icon('arrow-right') }}</a>
+  </div>
+  <div class="qq-fields">
+    <label>App ID<input id="qqAppId" required autocomplete="off" spellcheck="false"></label>
+    <label>App Secret<input type="password" id="qqSecret" autocomplete="new-password" required></label>
+  </div>
+  <div>
+    <div class="qq-bar">
+      <span>Webhook 回调地址</span>
+      <button type="button" class="qq-icon" data-copy="qqUrl" aria-label="复制回调地址" title="复制回调地址">{{ icon('copy') }}</button>
+    </div>
+    <div class="qq-value" id="qqUrl"></div>
+    <p class="qq-muted" id="qqCallback"></p>
+  </div>
+  <div class="qq-actions">
+    <button type="submit">验证并保存</button>
+    <button type="button" class="ghost" data-back>取消</button>
+  </div>
+</form>
+
+<dialog id="qqBinding" aria-labelledby="qqBindTitle">
+  <form class="dialog-body" id="qqConfirm">
+    <div class="qq-bar">
+      <h2 id="qqBindTitle">绑定 QQ 群</h2>
+      <button type="button" aria-label="关闭" class="qq-icon" data-close>{{ icon('x') }}</button>
+    </div>
+    <p id="qqMention">在群里输入 @ 选中机器人，再发送</p>
+    <div class="qq-bar" id="qqCopyCommand">
+      <span class="qq-value" id="qqCommand"></span>
+      <button type="button" class="qq-icon" data-copy="qqCommand" aria-label="复制绑定指令" title="复制绑定指令">{{ icon('copy') }}</button>
+    </div>
+    <p id="qqExpires" class="qq-muted"></p>
+    <p id="qqBindFeedback" role="status"></p>
+    <div id="qqPending" hidden>
+      <label>群名称<input id="qqPendingName" autocomplete="off" required></label>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" id="qqRebind">换一个群</button>
+        <button type="submit">确认绑定</button>
+      </div>
+    </div>
+    <div class="dialog-actions" id="qqExpired" hidden>
+      <button type="button" id="qqNewCode">重新生成</button>
+    </div>
+  </form>
+</dialog>
+
+<form id="qqEditor" hidden>
+  <div class="qq-bar">
+    <h2 tabindex="-1">群设置</h2>
+    <div class="qq-actions">
+      <button type="button" data-back class="qq-link">取消</button>
+      <button type="submit">保存</button>
+    </div>
+  </div>
+  <div class="qq-columns">
+    <div class="qq-options">
+      <label>群名称<input id="qqGroupName" autocomplete="off" required></label>
+      <fieldset>
+        <legend>通知类型</legend>
+        <label><input type="checkbox" name="notify_added">普通新增</label>
+        <label><input type="checkbox" name="notify_removed">减少物品</label>
+        <label><input type="checkbox" name="notify_protected">新增黄锁</label>
+      </fieldset>
+      <button type="button" class="qq-link qq-secondary" id="qqUnbind">{{ icon('trash') }}解除绑定</button>
+    </div>
+    <div class="qq-warehouses">
+      <div class="qq-bar">
+        <h3>通知仓库</h3>
+        <button type="button" class="qq-link" id="qqSelected" aria-pressed="false" aria-label="只看已选"></button>
+      </div>
+      <input id="qqSearch" type="search" placeholder="搜索昵称或 SteamID" aria-label="搜索昵称或 SteamID" autocomplete="off" spellcheck="false">
+      <label id="qqAll"><input type="checkbox" id="qqSelectAll"><span></span></label>
+      <div id="qqTargets"></div>
+    </div>
+  </div>
+</form>
+<dialog id="qqRemove" aria-labelledby="qqRemoveTitle">
+  <form class="dialog-body" id="qqRemoveForm">
+    <h2 id="qqRemoveTitle"></h2>
+    <p role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close autofocus>取消</button>
+      <button type="submit">解除绑定</button>
+    </div>
+  </form>
+</dialog>
+
+<section id="qqRecords" hidden>
+  <div class="qq-bar">
+    <h2 tabindex="-1">发送记录</h2>
+    <button type="button" class="qq-link" data-back>{{ icon('arrow-left') }}返回通知群</button>
+  </div>
+  <div class="qq-actions">
+    <select id="qqGroupFilter" aria-label="按群筛选"></select>
+    <button type="button" id="qqRefresh" class="qq-icon" title="刷新" aria-label="刷新发送记录">{{ icon('refresh') }}</button>
+  </div>
+  <div id="qqMessages"></div>
+  <div class="pager" id="qqPager" hidden>
+    <button type="button" class="ghost" id="qqPrev">上一页</button>
+    <span id="qqPage"></span>
+    <button type="button" class="ghost" id="qqNext">下一页</button>
+  </div>
+</section>

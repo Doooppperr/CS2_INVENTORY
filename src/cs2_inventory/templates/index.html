@@ -1,4 +1,5 @@
 {% import '_warehouse.html' as warehouse with context %}
+{% set qq_page = request.args.get('section') == 'qq' %}
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>仓库 · 0CD</title>
 {% include '_theme_bootstrap.html' %}
@@ -12,10 +13,22 @@
 <script src="{{ url_for('static', filename='ui/storage.js') }}" defer></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='warehouse/list.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='warehouse/comparison.css') }}">
+{% if qq_page %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-qq.css') }}">
+<script src="{{ url_for('static', filename='admin-qq.js') }}" defer></script>
+{% endif %}
 </head><body data-credit-rate="{{ config.INVENTORY_CREDITS_PER_REQUEST }}"><main class="shell">
 <section id="app" class="hidden">{% include '_app_navigation.html' %}<h1 tabindex="-1" id="workspaceTitle" class="page-heading">我的监控</h1><div id="maintenance" class="notice hidden"></div>
 <nav id="mainTabs" class="module-nav" aria-label="我的监控"><a id="monitorTab" href="{{ url_for('application', view='monitors') }}">库存概览</a><a id="subscriptionsTab" href="{{ url_for('application', view='subscriptions') }}">管理订阅</a></nav>
-<nav id="adminNav" class="module-nav hidden" aria-label="管理后台"><a id="adminOverviewTab" data-section="overview" href="{{ url_for('application', view='admin', section='overview') }}">运行概况</a><a id="adminUsersTab" data-section="users" href="{{ url_for('application', view='admin', section='users') }}">用户与续期</a><a id="adminTargetsTab" data-section="targets" href="{{ url_for('application', view='admin', section='targets') }}">全部监控</a><span class="nav-divider" aria-hidden="true"></span><a id="queryTab" class="hidden" href="{{ url_for('application', view='query') }}">实时查询</a><a id="queryHistoryTab" class="hidden" href="{{ url_for('application', view='queryHistory') }}">查询历史</a></nav>
+<nav id="adminNav" class="module-nav hidden" aria-label="管理后台">
+  <a id="adminOverviewTab" data-section="overview" href="{{ url_for('application', view='admin', section='overview') }}">运行概况</a>
+  <a id="adminUsersTab" data-section="users" href="{{ url_for('application', view='admin', section='users') }}">用户与续期</a>
+  <a id="adminQqTab" data-section="qq" href="{{ url_for('application', view='admin', section='qq') }}" hidden>QQ 群通知</a>
+  <a id="adminTargetsTab" data-section="targets" href="{{ url_for('application', view='admin', section='targets') }}">全部监控</a>
+  <span class="nav-divider" aria-hidden="true"></span>
+  <a id="queryTab" class="hidden" href="{{ url_for('application', view='query') }}">实时查询</a>
+  <a id="queryHistoryTab" class="hidden" href="{{ url_for('application', view='queryHistory') }}">查询历史</a>
+</nav>
 <section id="monitorView" class="panel">{{ warehouse.mine() }}</section>
 <section id="entitlementPanel" class="entitlement-panel"><div class="entitlement-card"><h3 id="entitlementTitle">&#36134;&#21495;&#26435;&#30410;</h3><div id="entitlementText" class="meta"></div></div><details id="activationCard" class="activation-card"><summary>使用邀请码续期或升级</summary><form id="redeemCodeForm"><label for="activationCode">续期邀请码</label><div class="activation-row"><input id="activationCode" autocapitalize="characters" autocomplete="off" spellcheck="false" required aria-describedby="activationFeedback" placeholder="CS2-XXXX-…"><button type="submit" id="redeemCode">兑换</button></div><p class="activation-feedback" id="activationFeedback" role="status"></p></form><p class="activation-help">联系管理员 <a href="mailto:star0718@outlook.com">star0718@outlook.com</a></p></details><p id="activationReceipt" tabindex="-1" role="status"></p></section>
 {% include '_warehouse_detail.html' %}

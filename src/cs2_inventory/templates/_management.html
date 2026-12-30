@@ -132,5 +132,6 @@
       </section>
     </section>
     <section id="adminTargetsPage" class="admin-section hidden">{{ warehouse.all_targets() }}</section>
+    <section id="adminQqPage" class="admin-page hidden">{% if qq_page %}{% include '_admin_qq.html' %}{% endif %}</section>
   </div>
 </section>

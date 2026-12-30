@@ -6,6 +6,7 @@
   const trigger = root.querySelector('[aria-controls]');
   const popup = document.getElementById(trigger.getAttribute('aria-controls'));
   const rows = Array.from(popup.querySelectorAll('.flyout-row'));
+  const entries = () => [...popup.querySelectorAll(':scope > a:not([hidden]), .flyout-row > a')];
   const narrow = matchMedia('(max-width:720px)');
   const hover = e => e.pointerType === 'mouse' && !narrow.matches;
   const expanded = (button, visible) => button.setAttribute('aria-expanded', String(visible));
@@ -76,7 +77,7 @@
     if (!hover(e)) return;
     const row = e.target.closest('.flyout-row');
     const position = point(e);
-    if (!row || row === current) {
+    if ((!row && e.target.parentNode !== popup) || row === current) {
       cancelSwitch();
       if (current && row && !row.lastElementChild.contains(e.target)) anchor = position;
       return;
@@ -111,15 +112,16 @@
       else { close(); trigger.focus(); }
     } else if (triggerKey) {
       e.preventDefault(); open();
-      rows[e.key === 'ArrowUp' ? rows.length - 1 : 0].firstElementChild.focus();
+      entries().at(e.key === 'ArrowUp' ? -1 : 0).focus();
     } else if (row && ['ArrowRight',' '].includes(e.key) && e.target === row.firstElementChild) {
       e.preventDefault(); expand(row); row.lastElementChild.firstElementChild.focus();
     } else if (row && e.key === 'ArrowLeft') {
       e.preventDefault(); expand(null); row.firstElementChild.focus();
-    } else if (row && ['ArrowUp','ArrowDown'].includes(e.key)) {
+    } else if ((row || e.target.parentNode === popup) && ['ArrowUp','ArrowDown'].includes(e.key)) {
       e.preventDefault();
-      const children = e.target === row.firstElementChild ? rows.map(r=>r.firstElementChild) : Array.from(row.lastElementChild.children);
-      if (e.target === row.firstElementChild) expand(null);
+      const top = !row || e.target === row.firstElementChild;
+      const children = top ? entries() : Array.from(row.lastElementChild.children);
+      if (top) expand(null);
       const offset = e.key === 'ArrowDown' ? 1 : -1;
       children[(children.indexOf(e.target) + offset + children.length) % children.length].focus();
     }
