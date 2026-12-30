@@ -65,26 +65,36 @@ def _digest(code):
     return hmac.digest(key, f"qq-binding:{code}".encode(), "sha256").hex()
 
 
+def _binding_id(bot):
+    # “验证码摘要:本次绑定标识”。认领后只保留冒号和标识，不能再用原码认领。
+    binding_id = (bot.bind_digest or "").partition(":")[2]
+    # 兼容更新前已发码或待确认的绑定。
+    return binding_id or _digest(f"legacy:{bot.app_id}:{aware_utc(bot.bind_expires_at)}")
+
+
 @qq_admin_bp.get("")
 def settings():
     bot = db.session.get(QQBot, 1)
     active = _binding_active(bot)
+    binding = dict(binding_id=_binding_id(bot) if active else None,
+                   pending_name=bot.pending_name if active else None,
+                   expires_at=beijing_iso(bot.bind_expires_at) if active else None)
     subscriptions = defaultdict(list)
     for row in QQSubscription.query.order_by(QQSubscription.target_id):
         subscriptions[row.group_id].append(row.target_id)
-    groups = [
-        dict(id=g.id, name=g.name, enabled=g.enabled, can_send=g.can_send,
-             notify_added=g.notify_added, notify_removed=g.notify_removed,
-             notify_protected=g.notify_protected, target_ids=subscriptions[g.id])
-        for g in QQGroup.query.order_by(QQGroup.id)
-    ]
+    groups = []
+    for g in QQGroup.query.order_by(QQGroup.id):
+        if active and g.openid == bot.pending_openid:
+            binding.update(already_bound=True, pending_name=None)
+        groups.append(dict(id=g.id, name=g.name, enabled=g.enabled, can_send=g.can_send,
+                           notify_added=g.notify_added, notify_removed=g.notify_removed,
+                           notify_protected=g.notify_protected, target_ids=subscriptions[g.id]))
     targets = db.session.query(SteamTarget.id, SteamTarget.persona_name, SteamTarget.steamid)
     return jsonify(
         bot=dict(app_id=bot.app_id if bot else "", configured=bool(bot and bot.get_secret()),
                  callback_url=f"https://{request.host}{request.script_root}/api/qq/webhook",
                  callback_at=beijing_iso(bot.callback_at) if bot else None),
-        binding=dict(pending_name=bot.pending_name if active else None,
-                     expires_at=beijing_iso(bot.bind_expires_at) if active else None),
+        binding=binding,
         groups=groups,
         targets=[dict(id=t.id, name=(t.persona_name or "").strip() or t.steamid, steamid=t.steamid)
                  for t in targets.order_by(SteamTarget.id.desc())],
@@ -136,10 +146,11 @@ def start_binding():
         abort(400, description="请先配置 QQ 机器人")
     _clear_binding(bot)
     code = f"{secrets.randbelow(1_000_000):06d}"
-    bot.bind_digest = _digest(code)
+    binding_id = secrets.token_hex(16)
+    bot.bind_digest = f"{_digest(code)}:{binding_id}"
     expires = bot.bind_expires_at = utcnow() + timedelta(minutes=5)
     db.session.commit()
-    return jsonify(code=code, expires_at=beijing_iso(expires))
+    return jsonify(code=code, binding_id=binding_id, expires_at=beijing_iso(expires))
 
 
 def _group_name(name):
@@ -150,10 +161,11 @@ def _group_name(name):
 
 @qq_admin_bp.post("/groups")
 def confirm_binding():
-    name = _group_name(_body().get("name"))
+    data = _body()
+    name = _group_name(data.get("name"))
     bot = _locked_bot()
-    if not _binding_active(bot) or not bot.pending_openid:
-        abort(409, description="没有待确认的 QQ 群，请重新绑定")
+    if not _binding_active(bot) or not bot.pending_openid or data.get("binding_id") != _binding_id(bot):
+        abort(409, description="本次绑定已失效")
     openid = bot.pending_openid
     _clear_binding(bot)
     if QQGroup.query.filter_by(openid=openid).first():
@@ -182,11 +194,17 @@ def _cancel_pending(group, *, removed=None, include_test=False):
 
 
 def _set_targets(group, values):
-    if not isinstance(values, list) or any(type(i) is not int or not 0 < i < 2**63 for i in values):
+    if not isinstance(values, list) or any(
+        not isinstance(item, dict) or type(item.get("id")) is not int or not 0 < item["id"] < 2**63
+        or not isinstance(item.get("steamid"), str) for item in values
+    ):
         abort(400, description="请选择有效的监控仓库")
-    ids = set(values)
-    if ids and SteamTarget.query.filter(SteamTarget.id.in_(ids)).count() != len(ids):
-        abort(400, description="监控仓库不存在，请重新选择")
+    # SQLite 可能把已删除仓库的编号分配给其他账号。在写锁内核对勾选时的 SteamID。
+    selected = {(item["id"], item["steamid"]) for item in values}
+    ids = {i for i, _ in selected}
+    targets = db.session.query(SteamTarget.id, SteamTarget.steamid).filter(SteamTarget.id.in_(ids))
+    if ids and set(targets) != selected:
+        abort(409, description="所选仓库已删除或变更，请重新选择")
     query = QQSubscription.query.filter_by(group_id=group.id)
     current = {row.target_id for row in query}
     removed = current - ids
@@ -199,15 +217,17 @@ def _set_targets(group, values):
 @qq_admin_bp.put("/groups/<int:group_id>")
 def edit_group(group_id):
     data = _body()
-    if data.keys() - {"name", "target_ids", *GROUP_SWITCHES}:
+    if "target_ids" in data:
+        abort(400, description="请刷新页面后重新选择通知仓库")
+    if data.keys() - {"name", "targets", *GROUP_SWITCHES}:
         abort(400, description="群通知设置无效")
     if any(key in data and type(data[key]) is not bool for key in GROUP_SWITCHES):
         abort(400, description="通知开关设置无效")
     name = _group_name(data["name"]) if "name" in data else None
     _locked_bot()
     group = _group(group_id)
-    if "target_ids" in data:
-        _set_targets(group, data["target_ids"])
+    if "targets" in data:
+        _set_targets(group, data["targets"])
     if name is not None:
         group.name = name
     for key in GROUP_SWITCHES:
@@ -268,13 +288,14 @@ def deliveries():
 
 def _claim_binding(bot, openid, data):
     content = data.get("content")
-    if not bot.bind_digest or not _binding_active(bot) or not isinstance(content, str):
+    digest = (bot.bind_digest or "").partition(":")[0]
+    if not digest or not _binding_active(bot) or not isinstance(content, str):
         return
     match = re.fullmatch(r"/?绑定\s+([0-9]{6})", content.strip())
-    if not match or not hmac.compare_digest(bot.bind_digest, _digest(match[1])):
+    if not match or not hmac.compare_digest(digest, _digest(match[1])):
         return
     # 群 @ 消息通常只提供群 OpenID。群名由超管确认，不使用发送人的昵称。
-    bot.bind_digest = None
+    bot.bind_digest = f":{_binding_id(bot)}"
     bot.pending_openid = openid
     name = data.get("group_name")
     bot.pending_name = (name.strip()[:128] if isinstance(name, str) else "") or "新 QQ 群"

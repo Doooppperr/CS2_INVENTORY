@@ -31,7 +31,7 @@ def make_group(group_id, name, enabled=True, can_send=None):
 class MockQQ:
     def __init__(self):
         self.bot = dict(configured=False, app_id="", callback_url=CALLBACK, callback_at=None)
-        self.binding = dict(pending_name=None, expires_at=None)
+        self.binding = dict(binding_id=None, pending_name=None, expires_at=None)
         self.groups = []
         self.targets = [
             {"id": i, "name": name, "steamid": str(76561198000000000 + i)}
@@ -69,15 +69,24 @@ class MockQQ:
             self.bot.update(configured=True, app_id=body["app_id"])
         elif path == "/binding" and method == "POST":
             assert body == {}
-            self.binding.update(expires_at=timestamp(1 if self.expire else 300), pending_name=None)
-            return route.fulfill(json={"code": "012345", "expires_at": self.binding["expires_at"]})
+            self.binding = dict(binding_id=str(len(self.log)), expires_at=timestamp(1 if self.expire else 300),
+                                pending_name=None)
+            return route.fulfill(json={"code": "012345", **self.binding})
         elif path == "/groups" and method == "POST":
-            assert self.binding["pending_name"] and set(body) == {"name"}
+            assert self.binding["pending_name"] and set(body) == {"name", "binding_id"}
+            if body["binding_id"] != self.binding["binding_id"]:
+                return route.fulfill(status=409, json={"error": "本次绑定已失效"})
             self.groups.append(make_group(1, body["name"]))
-            self.binding.update(expires_at=None, pending_name=None)
+            self.binding.update(binding_id=None, expires_at=None, pending_name=None)
             return route.fulfill(json={"id": 1})
         elif path == "/groups/1" and method == "PUT":
-            assert set(body) in ({"enabled"}, {"name", "target_ids", "notify_added", "notify_removed", "notify_protected"})
+            assert set(body) in ({"enabled"}, {"name", "targets", "notify_added", "notify_removed", "notify_protected"})
+            if "targets" in body:
+                targets = body.pop("targets")
+                current = {item["id"]: item["steamid"] for item in self.targets}
+                if any(current.get(item["id"]) != item["steamid"] for item in targets):
+                    return route.fulfill(status=409, json={"error": "所选仓库已删除或变更，请重新选择"})
+                body["target_ids"] = [item["id"] for item in targets]
             self.groups[0].update(body)
         elif path == "/groups/1" and method == "DELETE":
             del self.groups[0]
@@ -189,6 +198,26 @@ def check_flow(browser, origin, width, output):
         click("[data-copy=qqCommand]")
         assert page.evaluate("navigator.clipboard.readText()") == "绑定 012345"
         qq.bot["callback_at"] = timestamp()
+        if width == 390:
+            # 新码到期时间相同，且新群在下一次轮询前已经认领。
+            qq.binding.update(binding_id="other", pending_name="另一标签的群")
+            expect(loc("#qqExpires")).to_have_text("本次绑定已失效")
+            expect(loc("#qqPendingName")).to_be_hidden()
+            expect(loc("#qqPendingName")).to_have_value("")
+            click("#qqBinding [data-close]")
+            click("#qqBind")
+            expect(loc("#qqPendingName")).to_have_value("另一标签的群")
+            click("#qqRebind")
+            expect(loc("#qqCommand")).to_have_text("绑定 012345")
+            qq.binding["pending_name"] = "第一个群"
+            loc("#qqPendingName").fill("旧标签输入的名称")
+            qq.binding.update(binding_id="new", pending_name="周末开箱群")
+            click("#qqConfirm button[type=submit]")
+            expect(loc("#qqExpires")).to_have_text("本次绑定已失效")
+            expect(loc("#qqConfirm button[type=submit]")).to_be_hidden()
+            assert not qq.groups and qq.binding["binding_id"] == "new"
+            page.reload()
+            click("#qqBind")
         qq.binding["pending_name"] = "周末开箱群"
         expect(loc("#qqPendingName")).to_have_value("周末开箱群")
         capture("pending")
@@ -227,6 +256,16 @@ def check_flow(browser, origin, width, output):
         expect(loc("#toast")).to_be_hidden()
         assert set(qq.groups[0]["target_ids"]) == {1, 2, 3} and not qq.groups[0]["notify_removed"]
         assert qq.groups[0]["name"] == "周末开箱群"
+        if width == 390:
+            click("#qqBind")
+            expect(loc("#qqCommand")).to_have_text("绑定 012345")
+            qq.binding.update(already_bound=True)
+            expect(loc("#qqExpires")).to_have_text("该 QQ 群已绑定")
+            expect(loc("#qqConfirm button[type=submit]")).to_be_hidden()
+            expect(loc("#qqNewCode")).to_have_text("换一个群")
+            click("#qqNewCode")
+            expect(loc("#qqCommand")).to_have_text("绑定 012345")
+            click("#qqBinding [data-close]")
         qq.groups.extend([make_group(2, "收藏交流", can_send=False),
                           make_group(3, "海盐俱乐部", enabled=False), make_group(4, "南岸仓库", can_send=True)])
         for i, state in enumerate(["failed", "sent", "cancelled"], 1):
@@ -291,6 +330,31 @@ def check_flow(browser, origin, width, output):
                 page.screenshot(path=output / "1440-last-row.png")
             page.set_viewport_size(size)
             page.evaluate("window.scrollTo(0,0)")
+            loc("#qqGroupName").fill("保留未保存的群名")
+            click("#qqEditor [name=notify_added]")
+            qq.targets[-1].update(name="新仓库", steamid="76561199999999999")
+            click("#qqEditor button[type=submit]")
+            expect(loc("#toast")).to_be_hidden()
+            expect(loc("#qqTargetError")).to_contain_text("重新选择")
+            expect(loc("#qqTargetError")).to_be_in_viewport(ratio=1)
+            assert loc("#qqTargetError").evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return document.elementFromPoint(r.x+4, r.y+r.height/2) === el &&
+                       r.bottom <= document.querySelector('#qqSearch').getBoundingClientRect().top;
+            }""")
+            expect(loc("#qqGroupName")).to_have_value("保留未保存的群名")
+            expect(loc("#qqEditor [name=notify_added]")).not_to_be_checked()
+            expect(loc("#qqSelected")).to_have_text("已选 3")
+            assert qq.groups[0]["name"] == "周末开箱群"
+            loc("#qqSearch").fill("76561199999999999")
+            expect(loc("#qqTargetError")).to_be_hidden()
+            expect(loc("#qqTargets label")).to_have_count(1)
+            expect(loc("#qqTargets input")).not_to_be_checked()
+            click("#qqTargets label")
+            click("#qqEditor button[type=submit]")
+            expect(loc(first + ".qq-count")).to_have_text("4 个仓库")
+            assert set(qq.groups[0]["target_ids"]) == {1, 2, 3, 136}
+            click(first + ".qq-edit")
         click("#qqUnbind")
         click("#qqRemove [data-close]")
         assert len(qq.groups) == 4

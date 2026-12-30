@@ -149,39 +149,42 @@
     }
 
     // 绑定码只在当前页面保留。关闭弹窗或收到群消息后即停止轮询。
-    let command = null, pollTimer, expiryTimer, bindingVersion = 0;
+    let command = null, confirmingId = null, pollTimer, expiryTimer, bindingVersion = 0;
     function stopBinding() {
       bindingVersion++;
+      confirmingId = null;
       clearTimeout(pollTimer);
       clearTimeout(expiryTimer);
     }
-    function displayBinding(binding) {
+    function displayBinding(binding, message) {
       stopBinding();
       const version = bindingVersion;
-      const pending = !!binding.pending_name;
       const remaining = Date.parse(binding.expires_at) - Date.now();
-      const expired = remaining <= 0 || (!pending && !binding.expires_at);
-      const waiting = !pending && !expired;
-      $('qqBindTitle').textContent = pending && !expired ? '确认绑定' : '绑定 QQ 群';
-      $('qqPending').hidden = $('qqPendingName').disabled = !pending || expired;
-      $('qqExpired').hidden = !expired;
+      const ended = !binding.binding_id || remaining <= 0 || !!binding.already_bound;
+      const pending = !ended && !!binding.pending_name;
+      const waiting = !pending && !ended;
+      data.binding = ended ? {} : binding;
+      $('qqBind').querySelector('span').textContent = pending ? '确认绑定' : '绑定 QQ 群';
+      $('qqBindTitle').textContent = pending ? '确认绑定' : '绑定 QQ 群';
+      $('qqPending').hidden = $('qqPendingName').disabled = !pending;
+      $('qqExpired').hidden = !ended;
+      $('qqNewCode').textContent = binding.already_bound ? '换一个群' : '重新生成';
       $('qqCopyCommand').hidden = !waiting;
       $('qqMention').hidden = !waiting;
       $('qqCommand').textContent = waiting ? `绑定 ${command.code}` : '';
       $('qqBindFeedback').textContent = '';
-      $('qqExpires').textContent = expired ? '绑定码已失效' :
+      $('qqExpires').textContent = ended ? (message || (binding.already_bound ? '该 QQ 群已绑定' : '绑定码已失效')) :
         [waiting && '等待群消息', binding.expires_at && `${clock.format(new Date(binding.expires_at))} 到期`].filter(Boolean).join('　');
-      $('qqPendingName').value = binding.pending_name || '';
+      $('qqPendingName').value = pending ? binding.pending_name : '';
       if (!dialog.open) dialog.showModal();
-      if (expired) {
-        command = null;
-        data.binding = {};
-        $('qqBind').querySelector('span').textContent = '绑定 QQ 群';
+      if (!waiting) command = null;
+      if (ended) {
+        $('qqNewCode').focus();
         return;
       }
-      if (binding.expires_at) expiryTimer = setTimeout(() => displayBinding({}), remaining + 50);
+      expiryTimer = setTimeout(() => displayBinding({}), remaining + 50);
       if (pending) {
-        command = null;
+        confirmingId = binding.binding_id;
         $('qqPendingName').focus();
         return;
       }
@@ -190,12 +193,8 @@
           const result = await read('');
           if (version !== bindingVersion) return;
           const next = result.binding;
-          data.binding = next;
-          if (next.pending_name) {
-            $('qqBind').querySelector('span').textContent = '确认绑定';
-            return displayBinding(next);
-          }
-          if (Date.parse(next.expires_at) !== Date.parse(command.expires_at)) return displayBinding({});
+          if (next.binding_id !== binding.binding_id) return displayBinding({}, '本次绑定已失效');
+          if (next.pending_name || next.already_bound) return displayBinding(next);
         } catch (e) {
           if (version === bindingVersion) $('qqBindFeedback').textContent = e.message;
         }
@@ -206,26 +205,31 @@
     dialog.onclose = stopBinding;
     async function newCode() {
       command = await write('/binding', {});
-      data.binding = {expires_at:command.expires_at};
-      displayBinding(data.binding);
+      displayBinding({binding_id:command.binding_id, expires_at:command.expires_at});
     }
     $('qqBind').onclick = () => save($('qqBind'), async () => {
-      data.binding = (await read('')).binding;
-      if (data.binding.pending_name || (command && Date.parse(data.binding.expires_at) === Date.parse(command.expires_at))) {
-        displayBinding(data.binding);
+      const {binding} = await read('');
+      if (binding.pending_name || (command && command.binding_id === binding.binding_id)) {
+        displayBinding(binding);
       } else await newCode();
     });
     for (const button of [$('qqNewCode'),$('qqRebind')]) {
       button.onclick = () => save(button, newCode, $('qqBindFeedback'));
     }
     submit($('qqConfirm'), async () => {
-      const result = await write('/groups', {name:$('qqPendingName').value.trim()});
-      dialog.close();
-      await refresh(result.id);
+      if (!confirmingId) return;
+      try {
+        const result = await write('/groups', {name:$('qqPendingName').value.trim(), binding_id:confirmingId});
+        dialog.close();
+        await refresh(result.id);
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        displayBinding({}, e.message);
+      }
     }, $('qqBindFeedback'));
 
-    const selected = new Set();
-    const only = $('qqSelected'), all = $('qqSelectAll'), search = $('qqSearch');
+    const selected = new Map();
+    const only = $('qqSelected'), all = $('qqSelectAll'), search = $('qqSearch'), targetError = $('qqTargetError');
     let matches;
     // 窄屏的仓库列表在群设置下方，切回双栏时重新对齐搜索框和操作栏。
     matchMedia('(max-width: 720px)').addEventListener('change', event => {
@@ -236,13 +240,17 @@
       $('qqGroupName').value = item.name;
       for (const key of Object.keys(types)) editor.elements[key].checked = item[key];
       selected.clear();
-      item.target_ids.forEach(id => selected.add(id));
+      const ids = new Set(item.target_ids);
+      for (const target of data.targets) {
+        if (ids.has(target.id)) selected.set(target.id, target.steamid);
+      }
       search.value = '';
       only.setAttribute('aria-pressed','false');
       show('qqEditor');
       filterTargets();
     }
     function updateSelection() {
+      targetError.hidden = true;
       const count = matches.filter(item => selected.has(item.id)).length;
       only.textContent = `已选 ${selected.size}`;
       only.title = only.getAttribute('aria-pressed') === 'true' ? '显示全部' : '只看已选';
@@ -270,24 +278,43 @@
       filterTargets();
     };
     all.onchange = () => {
-      for (const {id} of matches) {
-        if (all.checked) selected.add(id);
+      for (const {id, steamid} of matches) {
+        if (all.checked) selected.set(id, steamid);
         else selected.delete(id);
       }
       filterTargets();
     };
     $('qqTargets').onchange = event => {
       const id = Number(event.target.value);
-      if (event.target.checked) selected.add(id);
+      if (event.target.checked) selected.set(id, matches.find(item => item.id === id).steamid);
       else selected.delete(id);
       if (only.getAttribute('aria-pressed') === 'true') filterTargets();
       else updateSelection();
     };
     submit(editor, async () => {
-      const changes = {name:$('qqGroupName').value.trim(), target_ids:[...selected]};
+      const changes = {name:$('qqGroupName').value.trim()};
       for (const key of Object.keys(types)) changes[key] = editor.elements[key].checked;
-      await write(`/groups/${group.id}`, changes, 'PUT');
-      Object.assign(group, changes);
+      const targets = Array.from(selected, ([id, steamid]) => ({id, steamid}));
+      try {
+        await write(`/groups/${group.id}`, {...changes, targets}, 'PUT');
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        data = await read('');
+        renderGroups();
+        group = data.groups.find(item => item.id === group.id);
+        if (!group) return show('qqGroups');
+        const current = new Map(data.targets.map(item => [item.id, item.steamid]));
+        for (const [id, steamid] of selected) {
+          if (current.get(id) !== steamid) selected.delete(id);
+        }
+        only.setAttribute('aria-pressed','false');
+        filterTargets();
+        targetError.textContent = e.message;
+        targetError.hidden = false;
+        targetError.scrollIntoView({block:'center'});
+        return;
+      }
+      Object.assign(group, changes, {target_ids:targets.map(item => item.id)});
       renderGroups();
       show('qqGroups');
     });

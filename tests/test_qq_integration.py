@@ -46,18 +46,22 @@ class QQIntegrationTests(unittest.TestCase):
 
     def bind(self):
         self.login()
-        code = self.browser.post(ADMIN + "/binding", json={}, headers=self.headers).json["code"]
+        binding = self.browser.post(ADMIN + "/binding", json={}, headers=self.headers).json
         r = self.post_event("GROUP_AT_MESSAGE_CREATE", {
             "group_openid": "qq-group-1", "group_id": "qq-group-1", "author": {"member_openid": "user"},
-            "content": f" 绑定 {code}", "id": "msg-fixture", "timestamp": utcnow().isoformat(),
+            "content": f" 绑定 {binding['code']}", "id": "msg-fixture", "timestamp": utcnow().isoformat(),
         })
         self.assertEqual(r.status_code, 200)
         self.assertEqual(QQGroup.query.count(), 0)
-        confirmed = self.browser.post(ADMIN + "/groups", json={"name": "测试群"}, headers=self.headers)
+        pending = self.browser.get(ADMIN).json["binding"]
+        self.assertEqual(pending["binding_id"], binding["binding_id"])
+        confirmed = self.browser.post(ADMIN + "/groups", headers=self.headers,
+                                      json={"name": "测试群", "binding_id": pending["binding_id"]})
         self.assertIn("id", confirmed.json)
         gid = confirmed.json["id"]
+        selected = {"id": self.target.id, "steamid": self.target.steamid}
         settings = self.browser.put(f"{ADMIN}/groups/{gid}", headers=self.headers,
-                                    json={"target_ids": [self.target.id], "enabled": True})
+                                    json={"targets": [selected], "enabled": True})
         self.assertEqual(settings.status_code, 200)
         self.assertEqual(QQSubscription.query.one().target_id, self.target.id)
         self.assertEqual(QuotaUsage.query.count(), 0)

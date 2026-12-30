@@ -14,11 +14,13 @@ from cs2_inventory.app import create_app
 from cs2_inventory.database import db
 from cs2_inventory.models import QuotaUsage, ScanJob, SteamTarget, Subscription, User
 from cs2_inventory.qq_models import QQBot, QQDelivery, QQGroup, QQSubscription
+from cs2_inventory.services import delete_monitor
 from tests.session_fixture import sign_in_fixture
 
 URL = "/api/admin/qq"
 NOW = datetime(2026, 12, 22, 7, 0, tzinfo=timezone.utc)
 OPENID = "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5"
+NO_BINDING = {"binding_id": None, "pending_name": None, "expires_at": None}
 
 
 class QQAdminTests(unittest.TestCase):
@@ -68,8 +70,12 @@ class QQAdminTests(unittest.TestCase):
         })
 
     def bind(self, openid=OPENID, name="饰品群"):
-        self.claim(self.post("/binding").get_json()["code"], openid)
-        return self.post("/groups", name=name).get_json()["id"]
+        binding = self.post("/binding").get_json()
+        self.claim(binding["code"], openid)
+        return self.confirm(binding, name).get_json()["id"]
+
+    def confirm(self, binding, name):
+        return self.post("/groups", name=name, binding_id=binding["binding_id"])
 
     def test_all_routes_require_super_admin_and_writes_require_csrf(self):
         writes = [
@@ -98,7 +104,7 @@ class QQAdminTests(unittest.TestCase):
         self.assertEqual(self.state(), {
             "bot": {"app_id": "", "configured": False, "callback_at": None,
                     "callback_url": "https://localhost/api/qq/webhook"},
-            "binding": {"pending_name": None, "expires_at": None}, "groups": [], "targets": [],
+            "binding": NO_BINDING, "groups": [], "targets": [],
         })
         self.assertEqual(self.post("/binding").status_code, 400)
         self.assertEqual(self.post("/bot", app_id="123456789", secret="").status_code, 400)
@@ -130,14 +136,15 @@ class QQAdminTests(unittest.TestCase):
     def test_switch_bot_requires_unbinding_and_invalidates_pending_group(self):
         self.configure()
         gid = self.bind()
-        self.claim(self.post("/binding").get_json()["code"], "second")
+        binding = self.post("/binding").get_json()
+        self.claim(binding["code"], "second")
         self.assertEqual(self.post("/bot", app_id="987654321", secret="new").status_code, 409)
         self.assertEqual(QQBot.query.one().app_id, "123456789")
         self.assertEqual(QQGroup.query.one().id, gid)
         result = self.client.delete(f"{URL}/groups/{gid}", headers=self.headers)
         self.assertEqual(result.get_json(), {"ok": True})
         self.assertEqual(self.post("/bot", app_id="987654321", secret="new").status_code, 200)
-        self.assertEqual(self.post("/groups", name="旧群").status_code, 409)
+        self.assertEqual(self.confirm(binding, "旧群").status_code, 409)
         self.assertIsNone(self.state()["bot"]["callback_at"])
         self.assertIsNone(self.state()["binding"]["pending_name"])
         self.assertEqual(QQBot.query.one().get_secret(), "new")
@@ -146,50 +153,82 @@ class QQAdminTests(unittest.TestCase):
         self.configure()
         with mock.patch.object(qq_admin.secrets, "randbelow", return_value=123):
             binding = self.post("/binding").get_json()
-        self.assertEqual(binding, {"code": "000123", "expires_at": "2026-12-22T15:05:00+08:00"})
+        self.assertEqual(binding["code"], "000123")
+        self.assertEqual(binding["expires_at"], "2026-12-22T15:05:00+08:00")
+        self.assertTrue(binding["binding_id"])
+        self.assertEqual(self.state()["binding"]["binding_id"], binding["binding_id"])
         self.assertNotEqual(QQBot.query.one().bind_digest, binding["code"])
-        self.assertNotIn(binding["code"], self.client.get(URL).text)
+        self.assertNotIn("code", self.state()["binding"])
         for event in ("C2C_MESSAGE_CREATE", "GROUP_ADD_ROBOT", "GROUP_MESSAGE_CREATE"):
             qq_admin.handle_qq_event(event, {"group_openid": OPENID, "content": "绑定 000123"})
         for content in ("绑定 000124", "绑定 000123 转发", "请绑定 000123", 123):
             self.claim("000123", content=content)
         self.claim("000123", openid="", union_group_openid="other")
         self.assertIsNone(self.state()["binding"]["pending_name"])
-        self.assertEqual(self.post("/groups", name="饰品群").status_code, 409)
+        self.assertEqual(self.confirm(binding, "饰品群").status_code, 409)
         self.claim("000123")
         self.claim("000123", "other", group_name="重复回调")
         self.assertEqual(QQGroup.query.count(), 0)
         bot = QQBot.query.one()
-        self.assertIsNone(bot.bind_digest)
+        self.assertNotIn(qq_admin._digest("000123"), bot.bind_digest)
         self.assertEqual(bot.pending_openid, OPENID)
         state = self.state()
         self.assertEqual(state["binding"]["pending_name"], "新 QQ 群")
+        self.assertEqual(state["binding"]["binding_id"], binding["binding_id"])
+        self.assertNotIn(OPENID, self.client.get(URL).text)
         self.assertEqual(state["bot"]["callback_at"], "2026-12-22T15:00:00+08:00")
-        self.assertEqual(self.post("/groups", name=" ").status_code, 400)
-        gid = self.post("/groups", name=" 饰品群 ").get_json()["id"]
-        self.assertEqual(self.post("/groups", name="重复").status_code, 409)
+        self.assertEqual(self.confirm(binding, " ").status_code, 400)
+        gid = self.confirm(state["binding"], " 饰品群 ").get_json()["id"]
+        self.assertEqual(self.confirm(binding, "重复").status_code, 409)
         self.assertEqual(self.state()["groups"], [
             dict(id=gid, name="饰品群", enabled=True, can_send=None,
                  notify_added=True, notify_removed=True, notify_protected=True, target_ids=[]),
         ])
         self.assertNotIn(OPENID, self.client.get(URL).text)
-        self.assertEqual(self.state()["binding"], {"pending_name": None, "expires_at": None})
-        self.claim(self.post("/binding").get_json()["code"])
-        self.assertEqual(self.post("/groups", name="重复").status_code, 409)
+        self.assertEqual(self.state()["binding"], NO_BINDING)
+        duplicate = self.post("/binding").get_json()
+        self.claim(duplicate["code"])
+        self.assertTrue(self.state()["binding"]["already_bound"])
+        self.assertIsNone(self.state()["binding"]["pending_name"])
+        self.assertEqual(self.confirm(duplicate, "重复").status_code, 409)
+        self.assertEqual(self.state()["binding"], NO_BINDING)
         self.assertEqual(QQGroup.query.one().name, "饰品群")
+
+    def test_stale_confirmation_cannot_consume_another_tabs_binding(self):
+        self.configure()
+        with mock.patch.object(qq_admin.secrets, "randbelow", return_value=123456):
+            first = self.post("/binding").get_json()
+            self.claim(first["code"])
+            second = self.post("/binding").get_json()
+        self.assertEqual(first["expires_at"], second["expires_at"])
+        self.assertNotEqual(first["binding_id"], second["binding_id"])
+        self.assertEqual(self.confirm(first, "旧群名").status_code, 409)
+        self.claim(second["code"], "other-group")
+        pending = self.state()["binding"]
+        self.assertEqual(pending["binding_id"], second["binding_id"])
+        self.assertNotIn("other-group", self.client.get(URL).text)
+        for payload in ({}, {"binding_id": first["binding_id"]}, {"binding_id": None}, {"binding_id": []}):
+            response = self.post("/groups", name="旧群名", **payload)
+            self.assertEqual(response.status_code, 409)
+            self.assertIn("失效", response.get_json()["error"])
+            self.assertEqual(self.state()["binding"], pending)
+            self.assertEqual(QQGroup.query.count(), 0)
+        self.assertEqual(self.confirm(pending, "新群名").status_code, 200)
+        group = QQGroup.query.one()
+        self.assertEqual((group.name, group.openid), ("新群名", "other-group"))
 
     def test_expiry_applies_to_claim_and_confirmation_and_new_code_replaces_old(self):
         self.configure()
         with mock.patch.object(qq_admin.secrets, "randbelow", side_effect=[123456, 654321]):
             old = self.post("/binding").get_json()["code"]
-            new = self.post("/binding").get_json()["code"]
+            new = self.post("/binding").get_json()
         self.claim(old)
         self.assertIsNone(self.state()["binding"]["pending_name"])
-        self.claim(new, group_name="第二个群")
+        self.claim(new["code"], group_name="第二个群")
         self.assertEqual(self.state()["binding"]["pending_name"], "第二个群")
         self.clock.return_value += timedelta(minutes=5)
-        self.assertEqual(self.state()["binding"], {"pending_name": None, "expires_at": None})
-        self.assertEqual(self.post("/groups", name="已过期").status_code, 409)
+        self.assertEqual(self.state()["binding"], NO_BINDING)
+        self.assertEqual(self.confirm(new, "已过期").status_code, 409)
         expired = self.post("/binding").get_json()["code"]
         self.clock.return_value += timedelta(minutes=6)
         self.claim(expired)
@@ -198,20 +237,20 @@ class QQAdminTests(unittest.TestCase):
 
     def test_simultaneous_claims_cannot_replace_the_winning_group(self):
         self.configure()
-        code = self.post("/binding").get_json()["code"]
+        binding = self.post("/binding").get_json()
         start = Barrier(2)
 
         def claim(openid):
             with self.app.app_context():
                 start.wait(timeout=5)
-                self.claim(code, openid)
+                self.claim(binding["code"], openid)
                 return QQBot.query.one().pending_openid
 
         with ThreadPoolExecutor(2) as pool:
             winners = list(pool.map(claim, ["first", "second"]))
         self.assertIn(winners[0], {"first", "second"})
         self.assertEqual(winners[0], winners[1])
-        self.assertEqual(self.post("/groups", name="确认").status_code, 200)
+        self.assertEqual(self.confirm(binding, "确认").status_code, 200)
         self.assertEqual(QQGroup.query.one().openid, winners[0])
 
     def targets(self):
@@ -225,6 +264,9 @@ class QQAdminTests(unittest.TestCase):
         db.session.commit()
         return first.id, second.id
 
+    def selected(self, *ids):
+        return [dict(id=i, steamid=db.session.get(SteamTarget, i).steamid) for i in ids]
+
     def test_settings_cover_all_monitors_without_remarks_or_scan_changes(self):
         self.configure()
         first, second = self.targets()
@@ -234,21 +276,22 @@ class QQAdminTests(unittest.TestCase):
             dict(id=first, name="公开昵称", steamid="76561198000000001"),
         ])
         self.assertEqual(self.put(gid, name="黄锁群", notify_added=False,
-                                  notify_removed=False, target_ids=[second, first, first]).get_json(), {"ok": True})
+                                  notify_removed=False, targets=self.selected(second, first, first)).get_json(), {"ok": True})
         self.assertEqual(self.put(gid, notify_protected=True).get_json(), {"ok": True})
         group = self.state()["groups"][0]
         self.assertEqual(group, dict(id=gid, name="黄锁群", enabled=True, can_send=None,
                                      notify_added=False, notify_removed=False, notify_protected=True,
                                      target_ids=[first, second]))
         for changes in ({"enabled": "false"}, {"notify_added": 1}, {"name": " "},
-                        {"name": "x" * 129}, {"target_ids": [True]}, {"target_ids": [2**63]},
-                        {"target_ids": "1"}, {"can_send": True}, {"openid": "fake"},
-                        {"name": "无效", "enabled": False, "target_ids": [first, 900]}):
+                        {"name": "x" * 129}, {"target_ids": [first]}, {"targets": [first]},
+                        {"targets": [{"id": first}]}, {"targets": [{"id": True, "steamid": "1"}]},
+                        {"targets": [{"id": 2**63, "steamid": "1"}]}, {"targets": "1"},
+                        {"can_send": True}, {"openid": "fake"}):
             result = self.put(gid, **changes)
             self.assertEqual(result.status_code, 400, changes)
             self.assertIn("error", result.get_json())
         self.assertEqual(self.state()["groups"][0], group)
-        self.assertEqual(self.put(gid, target_ids=[]).status_code, 200)
+        self.assertEqual(self.put(gid, targets=[]).status_code, 200)
         self.assertEqual(QQSubscription.query.count(), 0)
         self.assertEqual(Subscription.query.count(), 3)
         self.assertEqual(ScanJob.query.count(), 0)
@@ -262,18 +305,48 @@ class QQAdminTests(unittest.TestCase):
         db.session.add(row)
         return row
 
+    def test_deleted_or_reused_target_rejects_entire_edit_until_reselected(self):
+        self.configure()
+        gid = self.bind()
+        first, second = self.targets()
+        self.assertEqual(self.put(gid, targets=self.selected(first)).status_code, 200)
+        queued = self.add_delivery(gid, "keep", first)
+        db.session.commit()
+        before = self.state()["groups"]
+        selection = self.selected(second)
+        self.assertTrue(delete_monitor(self.user, db.session.get(SteamTarget, second)))
+
+        def assert_rejected():
+            result = self.put(gid, name="修改", enabled=False, targets=selection)
+            self.assertEqual(result.status_code, 409)
+            self.assertIn("重新选择", result.get_json()["error"])
+            self.assertEqual(self.state()["groups"], before)
+            self.assertEqual(queued.status, "pending")
+
+        assert_rejected()
+        new = SteamTarget(steamid="76561199999999999")
+        db.session.add(Subscription(user=self.admin, target=new))
+        db.session.commit()
+        self.assertEqual(new.id, second)
+        assert_rejected()
+        self.assertEqual(self.put(gid, target_ids=[second]).status_code, 400)
+        self.assertEqual(self.state()["groups"], before)
+        self.assertEqual(self.put(gid, targets=self.selected(second)).status_code, 200)
+        self.assertEqual(QQSubscription.query.one().target_id, new.id)
+        self.assertEqual(queued.status, "cancelled")
+
     def test_pending_changes_cancelled_only_for_affected_subscriptions(self):
         self.configure()
         first, second = self.targets()
         gid, other = self.bind(), self.bind("other")
-        self.put(gid, target_ids=[first, second])
-        self.put(other, target_ids=[first])
+        self.put(gid, targets=self.selected(first, second))
+        self.put(other, targets=self.selected(first))
         removed = self.add_delivery(gid, "remove", first)
         retained = self.add_delivery(gid, "retain", second)
         elsewhere = self.add_delivery(other, "other", first)
         history = self.add_delivery(gid, "sent", first, status="sent", sent_at=NOW)
         db.session.commit()
-        self.assertEqual(self.put(gid, target_ids=[second]).status_code, 200)
+        self.assertEqual(self.put(gid, targets=self.selected(second)).status_code, 200)
         self.assertEqual(removed.status, "cancelled")
         self.assertEqual(retained.status, "pending")
         self.assertEqual(self.put(gid, enabled=False).status_code, 200)
@@ -317,9 +390,10 @@ class QQAdminTests(unittest.TestCase):
     def test_removal_clears_confirmed_and_pending_groups(self):
         self.configure()
         gid = self.bind()
-        self.claim(self.post("/binding").get_json()["code"], "pending")
+        binding = self.post("/binding").get_json()
+        self.claim(binding["code"], "pending")
         qq_admin.handle_qq_event("GROUP_DEL_ROBOT", {"group_openid": "pending"})
-        self.assertEqual(self.post("/groups", name="不再入群").status_code, 409)
+        self.assertEqual(self.confirm(binding, "不再入群").status_code, 409)
         self.assertEqual(QQGroup.query.one().id, gid)
         for _ in range(2):
             qq_admin.handle_qq_event("GROUP_DEL_ROBOT", {
