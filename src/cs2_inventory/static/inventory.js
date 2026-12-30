@@ -1,5 +1,6 @@
 const T={private:"已私密",partial:"待核验",login:'\u767b\u5f55',ready:'\u5c31\u7eea',queued:'\u6392\u961f\u4e2d',running:'\u626b\u63cf\u4e2d',failed:'\u5931\u8d25',pending:'\u7b49\u5f85\u626b\u63cf',unknown:'\u672a\u77e5'};
-const params=new URLSearchParams(location.search),positiveInt=(value,fallback=1)=>{const parsed=Number.parseInt(value,10);return Number.isInteger(parsed)&&parsed>0?parsed:fallback},validAdminSection=value=>['overview','users','targets'].includes(value)?value:'overview';
+const adminSections=['overview','users','targets','qq'];
+const params=new URLSearchParams(location.search),positiveInt=(value,fallback=1)=>{const parsed=Number.parseInt(value,10);return Number.isInteger(parsed)&&parsed>0?parsed:fallback},validAdminSection=value=>adminSections.includes(value)?value:'overview';
 const queryRecordId=value=>Number.isSafeInteger(Number(value)) && Number(value)>0?Number(value):0;
 const state={historyJob:queryRecordId(params.get('job')),historyFocus:queryRecordId(params.get('focus_job')),csrf:'',user:null,page:positiveInt(params.get('page')),pages:1,currentView:'monitors',currentTarget:null,detail:null,comparison:null,detailSource:['admin','dashboard'].includes(params.get('source'))?params.get('source'):'monitors',queryHistoryPage:positiveInt(params.get('query_page')),adminSection:validAdminSection(params.get('section')),adminUserPage:positiveInt(params.get('user_page')),adminUserPages:1,adminUserQuery:params.get('user_q')||'',adminUserState:params.get('user_state')||'',adminUserTask:['create','codes'].includes(params.get('user_task'))?params.get('user_task'):'list',adminTargetPage:positiveInt(params.get('target_page')),adminTargetPages:1,adminTargetQuery:params.get('target_q')||'',adminOrder:['recent_scan','subscribers'].includes(params.get('order'))?params.get('order'):'newest',adminFailedBatch:params.get('failed_batch'),adminSubscriber:params.get('subscriber_id')??params.get('user_id'),resetUserId:null,remarkTargetId:null};
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const detailMatch=location.pathname.match(/\/(?:app\/)?monitors\/(\d+)\/?$/);let basePath=location.pathname.replace(/(?:app\/)?monitors\/\d+\/?$/,'').replace(/app\/?$/,'');if(!basePath.endsWith('/'))basePath+='/';const appUrl=path=>basePath+String(path).replace(/^\//,''),consoleUrl=path=>{const value=String(path||'').replace(/^\//,'');return appUrl(value.startsWith('?')?`app${value}`:`app/${value}`)};
@@ -119,11 +120,23 @@ async function restoreListPosition(){
 }
 addEventListener('pageshow',event=>{if(event.persisted&&'scrollRestoration' in history)history.scrollRestoration='auto';});
 function adminHeading(){
- const title={overview:'运行概况',targets:'全部监控',users:{list:'客户与权益',create:'创建客户',codes:'续期码管理'}[state.adminUserTask]}[state.adminSection];
- $('workspaceTitle').classList.toggle('detail-sr-title', ['overview','users','targets'].includes(state.adminSection));
+ const title={overview:'运行概况',targets:'全部监控',qq:'QQ 群通知',users:{list:'客户与权益',create:'创建客户',codes:'续期码管理'}[state.adminUserTask]}[state.adminSection];
+ $('workspaceTitle').classList.add('detail-sr-title');
  $('workspaceTitle').textContent=title;document.title=title+' · 管理后台 · 0CD';
 }
-function showAdminSection(section){state.adminSection=validAdminSection(section);if(state.currentView==='admin')adminHeading();['overview','users','targets'].forEach(name=>{const active=name===state.adminSection;$(`admin${name[0].toUpperCase()+name.slice(1)}Page`).classList.toggle('hidden',!active);const tab=$(`admin${name[0].toUpperCase()+name.slice(1)}Tab`);tab.classList.toggle('active',active);tab.classList.toggle('ghost',!active);if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current')})}
+function showAdminSection(section){
+ const privileged=state.user.can_view_inventory_diagnostics;
+ $('adminQqTab').hidden=!privileged;
+ state.adminSection=section==='qq'&&!privileged?'overview':validAdminSection(section);
+ if(state.currentView==='admin')adminHeading();
+ for(const name of adminSections){
+  const active=name===state.adminSection, prefix='admin'+name[0].toUpperCase()+name.slice(1);
+  $(prefix+'Page').classList.toggle('hidden',!active);
+  const tab=$(prefix+'Tab');
+  tab.classList.toggle('active',active);tab.classList.toggle('ghost',!active);
+  if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
+ }
+}
 function showView(v){
  state.currentView=v;
  $('entitlementPanel').classList.toggle('hidden',!['monitors','subscriptions'].includes(v));
@@ -552,6 +565,7 @@ const adminTools=AdminWorkspace.bind({
  onTask:task=>{if(task!==state.adminUserTask){state.adminUserTask=task;loadAdmin().catch(e=>toast(e.message,false))}}
 });
 async function loadAdmin(){showAdminSection(state.adminSection);syncRootUrl();if(state.adminSection==='overview')return AdminOverview.load({read:()=>api('api/admin/status'),privileged:state.user.can_view_inventory_diagnostics,active:()=>state.currentView==='admin'&&state.adminSection==='overview'});
+ if(state.adminSection==='qq')return AdminQQ.load({api,esc,fmt,toast});
  if(state.adminSection==='users'){const task=state.adminUserTask;adminTools.showTask(task);if(task==='create')return;
  if(task==='codes')return codeHistory.load();
  return loadAdminTable('user')}

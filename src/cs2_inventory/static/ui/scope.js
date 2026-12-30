@@ -74,6 +74,7 @@
     const navLink = section => header.querySelector('[data-workspace="' + section + '"]');
     navLink('query').classList.toggle('hidden', !user.can_query_inventory);
     id('systemMenu').classList.toggle('hidden', user.role !== 'admin');
+    id('qqMenuLink').hidden = !user.can_view_inventory_diagnostics;
     if (!user.can_view_inventory_diagnostics) return;
     navLink('dashboard').href = route('analysis', current);
     navLink('protected').href = route('analysis', current) + '&a_view=protected';

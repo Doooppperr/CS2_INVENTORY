@@ -1,0 +1,204 @@
+#adminQqPage {
+  width: min(100%, 1120px);
+  margin: 32px 0 48px;
+  color: var(--text);
+  font: 400 14px/24px var(--ui-font);
+  overflow-wrap: anywhere;
+}
+#adminQqPage :is(h2,h3) {
+  margin: 0;
+  font: 600 18px/28px var(--ui-font);
+}
+#adminQqPage h2:focus { outline: 0; }
+#adminQqPage button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+#adminQqPage :is(.qq-link,.qq-icon) {
+  padding: 8px 0;
+  background: none;
+  color: var(--muted);
+}
+#adminQqPage .qq-icon { width: 44px; flex: none; }
+#adminQqPage :is(.qq-link,.qq-icon):is(:hover,:focus-visible) {
+  color: var(--text);
+  opacity: 1;
+}
+#adminQqPage .qq-icon:hover { background: var(--hover); }
+#adminQqPage :is(label, legend) { color: var(--text); font-weight: 500; }
+#adminQqPage input:not([type=checkbox]) {
+  display: block;
+  width: 100%;
+  padding-inline: 16px;
+  margin-top: 8px;
+  font: 400 16px/24px var(--ui-font);
+}
+#adminQqPage input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#adminQqPage :where(label:has([type=checkbox])) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 400;
+}
+#adminQqPage :is(.qq-bar,.qq-actions), #qqStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+#adminQqPage .qq-bar { justify-content: space-between; }
+#adminQqPage :is(.qq-muted,.qq-types,.qq-count,time,.qq-state), #qqStatus { color: var(--muted); }
+#adminQqPage .qq-value {
+  user-select: all;
+  font-size: 16px;
+  line-height: 24px;
+}
+#adminQqPage :is(#qqStatus:has(#qqMessage:empty), #qqBindFeedback:empty) { display: none; }
+#adminQqPage .qq-attention, #adminQqPage [aria-pressed=true],
+#adminQqPage .qq-error, #qqBindFeedback { color: var(--accent); }
+#qqBot {
+  display: grid;
+  gap: 32px;
+  max-width: 640px;
+}
+#qqBot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--accent);
+  text-decoration: none;
+}
+#qqBot a:hover { text-decoration: underline; }
+body:has(#adminQqPage:not(.hidden)) #toast { bottom: 80px; }
+body:has(#adminQqPage dialog[open]) #toast { display: none; }
+#qqBot .qq-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+#qqCallback { margin-top: 12px; }
+#qqCopyCommand { margin-top: 8px; }
+#qqCommand { font-weight: 500; }
+#qqBinding .dialog-body { padding-top: 24px; }
+#qqGroupList, #qqMessages { margin-top: 24px; }
+#qqGroupList .qq-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 96px minmax(192px, .8fr) 112px 144px;
+  gap: 24px;
+  align-items: center;
+  padding: 16px 0;
+}
+#adminQqPage .qq-edit {
+  justify-self: start;
+  min-width: 0;
+  text-align: left;
+  font-size: 16px;
+  white-space: normal;
+  color: var(--text);
+}
+#qqGroupList .qq-edit .ui-icon { color: var(--muted); }
+#qqGroupList .qq-actions { justify-content: flex-end; }
+#qqEditor > .qq-bar {
+  position: sticky;
+  top: 88px;
+  z-index: 1;
+  background: var(--bg);
+  padding: 8px 0;
+}
+#qqEditor .qq-columns {
+  display: grid;
+  grid-template-columns: minmax(216px, 1fr) minmax(360px, 2fr);
+  gap: 80px;
+  margin-top: 32px;
+}
+#qqEditor fieldset {
+  border: 0;
+  margin: 32px 0 24px;
+  padding: 0;
+  min-width: 0;
+}
+#qqEditor legend { padding: 0; margin-bottom: 8px; }
+#qqEditor .qq-warehouses { min-width: 0; }
+#qqEditor .qq-warehouses .qq-bar { margin-top: -8px; }
+#qqEditor #qqAll { margin-top: 12px; }
+#qqEditor :is(input,button) { scroll-margin-top: 72px; }
+@media (min-width: 721px) and (min-height: 640px) {
+  #qqEditor .qq-options { align-self: start; position: sticky; top: 172px; }
+}
+#qqTargets label { padding: 12px 4px 12px 0; }
+#qqTargets label:hover { background: var(--hover); border-radius: 8px; }
+#qqTargets label span:first-of-type { flex: 1; font-size: 16px; }
+#qqTargets .qq-muted { white-space: nowrap; }
+#qqTargets input:focus-visible { outline-offset: 0; }
+#qqRecords > .qq-actions { margin-top: 24px; gap: 8px; }
+#qqGroupFilter { min-width: 160px; max-width: calc(100% - 52px); }
+#qqMessages article {
+  display: grid;
+  grid-template-columns: minmax(144px, 1fr) minmax(240px, 2fr) minmax(160px, auto);
+  align-items: baseline;
+  gap: 8px 40px;
+  padding: 20px 0;
+}
+#qqMessages .qq-sender { font-size: 16px; font-weight: 500; }
+#qqMessages .qq-content { white-space: pre-wrap; }
+#qqMessages .qq-result { text-align: right; }
+#qqMessages time { display: block; }
+#qqMessages .qq-error { grid-column: 2 / -1; }
+@media (hover: hover) and (pointer: fine) {
+  #qqGroupList .qq-row:not(:hover,:focus-within) .qq-secondary,
+  #qqEditor .qq-options:not(:hover,:focus-within) .qq-secondary { opacity: 0; }
+}
+@media (max-width: 960px) {
+  #qqGroupList .qq-row {
+    grid-template-columns: minmax(0,1fr) minmax(92px,auto) 144px;
+    gap: 0 16px;
+  }
+  #qqGroupList .qq-types { grid-row: 2; grid-column: 1 / 3; }
+  #qqGroupList .qq-state { grid-column: 2; grid-row: 1; text-align: right; }
+  #qqGroupList .qq-count { grid-column: 3; grid-row: 1; text-align: right; }
+  #qqEditor .qq-columns { gap: 40px; }
+  #qqMessages article { gap: 8px 24px; }
+}
+@media (max-width: 720px) {
+  #adminQqPage { margin-top: 24px; }
+  #qqGroups > .qq-bar { display: grid; grid-template-columns: 1fr auto; }
+  #qqGroups .qq-bar .qq-actions { display: contents; }
+  #qqGroups #qqBind { grid-row: 1; grid-column: 2; }
+  #qqGroups #qqSettings { justify-self: start; }
+  #qqGroups #qqHistory { justify-self: end; }
+  #qqGroupList .qq-row { grid-template-columns: minmax(0,1fr) auto; gap: 4px 16px; }
+  #qqGroupList .qq-count { grid-column: 1; grid-row: 2; text-align: left; }
+  #qqGroupList .qq-types { grid-row: 3; }
+  #qqGroupList .qq-actions { grid-row: 4; grid-column: 1 / -1; justify-content: flex-start; }
+  #qqGroupList .qq-state { max-width: 108px; }
+  #qqGroupList { margin-top: 8px; }
+  #qqBot .qq-fields, #qqEditor .qq-columns { grid-template-columns: minmax(0,1fr); }
+  #qqEditor .qq-columns { gap: 32px; margin-top: 20px; }
+  #qqEditor fieldset { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 24px 0 8px; }
+  #qqEditor fieldset label { gap: 8px; }
+  #qqEditor > .qq-bar { top: 116px; }
+  #qqTargets label { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 12px; }
+  #qqTargets input { grid-row: 1 / 3; }
+  #qqTargets .qq-muted { grid-column: 2; }
+  #qqMessages article { grid-template-columns: minmax(0,1fr) auto; gap: 12px; }
+  #qqMessages .qq-content, #qqMessages .qq-error { grid-column: 1 / -1; }
+  #qqMessages .qq-result { grid-column: 2; grid-row: 1; }
+  #qqMessages time { font-size: 14px; }
+  #qqGroupFilter { font-size: 16px; }
+}
+@media (max-height: 560px) {
+  #qqEditor > .qq-bar { top: 0; }
+}

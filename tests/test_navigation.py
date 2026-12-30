@@ -47,7 +47,9 @@ class NavigationTests(unittest.TestCase):
     def test_admin_tools_are_secondary_and_subscription_is_personal(self):
         soup = self.soup('/app?view=monitors')
         self.assertEqual([a.text for a in soup.select('#mainTabs a')], ['库存概览', '管理订阅'])
-        self.assertEqual([a.text for a in soup.select('#adminNav a')], ['运行概况', '用户与续期', '全部监控', '实时查询', '查询历史'])
+        self.assertEqual([a.text for a in soup.select('#adminNav a')], ['运行概况', '用户与续期', 'QQ 群通知', '全部监控', '实时查询', '查询历史'])
+        for entry in ('#adminQqTab', '#qqMenuLink'):
+            self.assertEqual(soup.select_one(entry + '[hidden]')['href'], '/app?view=admin&section=qq')
         self.assertIsNone(soup.select_one('#adminView #adminNav'))
         self.assertEqual(soup.select_one('#queryHistoryTab')['href'], '/app?view=queryHistory')
 
