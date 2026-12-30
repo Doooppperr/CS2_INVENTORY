@@ -1,6 +1,6 @@
 # CS2 Inventory Monitor
 
-0CD 按 SteamID64 监控 CS2 库存。仓库优先显示交易保护物品（黄锁）和已确认的新增。线上黄锁数据由 SteamWebAPI 提供。普通库存查询失败时，Steam 公开页仅补充访客可见物品。关于仅凭公开 SteamID 自行获取黄锁的研究和样本，见[黄锁自研](开发文档/黄锁自研.md)。
+0CD 按 SteamID64 监控 CS2 库存。仓库优先显示交易保护物品（黄锁）和已确认的新增。线上黄锁数据由 SteamWebAPI 提供。普通库存查询失败时，Steam 公开页仅补充访客可见物品。
 
 正式地址为 [cs2inventory.cn](https://cs2inventory.cn/)。HTTP 与 `www.cs2inventory.cn` 自动跳转至 HTTPS 裸域名。
 
