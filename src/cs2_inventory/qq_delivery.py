@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import gzip
 import json
+import zlib
 from collections import Counter
 from datetime import timedelta
 from hashlib import sha256
 from uuid import uuid4
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, literal, or_
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import aliased
 
@@ -52,14 +53,19 @@ def enqueue_test(group) -> QQDelivery:
 def _complete(snapshot):
     if not snapshot or snapshot.coverage not in ("complete", "ok"):
         return False
-    quality = snapshot_quality(snapshot)
+    try:
+        quality = snapshot_quality(snapshot)
+    except (EOFError, zlib.error, AttributeError, TypeError, ValueError):
+        # 定时快照的压缩内容或元数据损坏时，本轮不能作为变动依据。
+        return False
     if (quality.get("source_policy") != SOURCE_POLICY or not quality.get("comparable")
             or quality.get("final") is False):
         return False
     total = 0
     for item in snapshot.items:
-        if (not reliable_id(item.asset_key) or item.amount <= 0
-                or evidence_observation(row_evidence(item)) != "live"):
+        evidence = row_evidence(item)
+        if (not reliable_id(item.asset_key) or item.amount <= 0 or not isinstance(evidence, dict)
+                or evidence_observation(evidence) != "live"):
             return False
         total += item.amount
     return total == snapshot.total_items
@@ -70,7 +76,7 @@ def _assets(snapshot):
 
 
 def _previous(target_id, at, saved):
-    """首次订阅、暂停后恢复时，补用最近一轮完整结果。只加载入选的快照。"""
+    """从上次保存基线之后的扫描中，按完成时间倒序查找最近的可信结果。"""
     regular = Snapshot.query.filter(
         Snapshot.target_id == target_id, Snapshot.scheduled_slot.is_not(None),
         Snapshot.coverage.in_(("complete", "ok")), Snapshot.scanned_at < at,
@@ -79,12 +85,12 @@ def _previous(target_id, at, saved):
     if saved:
         regular = regular.filter(Snapshot.scanned_at > saved.scanned_at)
         extras = extras.filter(AdminScanRun.finished_at > saved.scanned_at)
-    scheduled = regular.with_entities(Snapshot.scanned_at, Snapshot.id).order_by(
-        Snapshot.scanned_at.desc(), Snapshot.id.desc()).first()
-    extra = extras.with_entities(AdminScanRun.finished_at, AdminScanRun.id).order_by(
-        AdminScanRun.finished_at.desc(), AdminScanRun.id.desc()).first()
-    candidates = [(row[0], flag, row[1]) for flag, row in ((True, scheduled), (False, extra)) if row]
-    for stamp, is_regular, key in sorted(candidates, reverse=True):
+    # 只合并时间、来源和主键，同一时刻优先定时扫描。逐条读取内容，找到可信结果即停止。
+    scheduled = regular.with_entities(Snapshot.scanned_at.label("stamp"), literal(True).label("is_regular"), Snapshot.id)
+    extra = extras.with_entities(AdminScanRun.finished_at, literal(False), AdminScanRun.id)
+    history = scheduled.statement.union_all(extra.statement).subquery()
+    candidates = db.select(history).order_by(history.c.stamp.desc(), history.c.is_regular.desc(), history.c.id.desc())
+    for stamp, is_regular, key in db.session.execute(candidates).yield_per(16):
         row = db.session.get(Snapshot, key) if is_regular else _extra_snapshot(db.session.get(AdminScanRun, key))
         if _complete(row):
             return stamp, _assets(row)

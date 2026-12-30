@@ -167,14 +167,47 @@ class QQDeliveryTests(unittest.TestCase):
         self.assertIsNotNone(row.sent_at)
         self.assertFalse(delivery.dispatch_once())
 
+    def _check_subscription_after_cached_scan(self, scan):
+        scan(2, asset(1))
+        scan(3, dict(asset(1), observation="cached"))
+        self.subscribe(minute=4)
+        delivery.observe_snapshot(self.regular(5, asset(1), asset(3)))
+        self.assertEqual(QQDelivery.query.one().content.splitlines()[2:], ["新增 1 件　武器箱 ×1"])
+
+    def test_subscription_skips_cached_scheduled_scan(self):
+        self._check_subscription_after_cached_scan(self.regular)
+
+    def test_subscription_skips_cached_extra_scan(self):
+        self._check_subscription_after_cached_scan(self.extra)
+
+    def test_subscription_stops_at_newer_valid_scan_before_older_extra(self):
+        self.extra(1, asset(9999))
+        with patch.object(delivery, "_extra_snapshot", side_effect=AssertionError("无需解压较早的加扫")):
+            self._check_subscription_after_cached_scan(self.regular)
+
+    def test_corrupt_scheduled_scans_do_not_block_the_next_change(self):
+        self.subscribe()
+        delivery.observe_extra(self.extra(1, asset(1)))
+        truncated = self.regular(2, asset(2))
+        truncated.payload_gzip = truncated.payload_gzip[:-4]
+        damaged = self.regular(3, asset(3))
+        damaged.payload_gzip = gzip.compress(b"{}")[:10] + b"\x07" + bytes(8)
+        db.session.commit()
+        delivery.observe_snapshot(truncated)
+        delivery.observe_snapshot(damaged)
+        self.assertEqual(as_utc(QQBaseline.query.one().scanned_at), START + timedelta(minutes=1))
+        delivery.observe_snapshot(self.regular(4, asset(1), asset(4)))
+        self.assertEqual(QQDelivery.query.one().content.splitlines()[2:], ["新增 1 件　武器箱 ×1"])
+
     def test_resubscribe_skips_changes_while_unsubscribed(self):
         first = self.subscribe()
         delivery.observe_extra(self.extra(1, asset(1)))
         db.session.delete(first)
         db.session.commit()
         delivery.observe_snapshot(self.regular(2, asset(2)))
-        self.subscribe(minute=3)
-        delivery.observe_extra(self.extra(4, asset(2)))
+        delivery.observe_snapshot(self.regular(3, dict(asset(3), observation="cached")))
+        self.subscribe(minute=4)
+        delivery.observe_extra(self.extra(5, asset(2)))
         self.assertEqual(QQDelivery.query.count(), 0)
 
     def test_private_failed_partial_cached_corrupt_and_initial_are_silent(self):
