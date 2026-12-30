@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -49,6 +50,11 @@ class EntitlementTests(unittest.TestCase):
 
     def csrf(self):
         return self.client.get("/api/bootstrap").get_json()["csrf_token"]
+
+    def inventory_script(self):
+        with self.client.get("/static/inventory.js") as response:
+            self.assertEqual(response.status_code, 200)
+            return response.get_data(as_text=True)
 
     def login(self, username="cs2inventory_user", password="platform-test-password"):
         response = self.client.post(
@@ -110,7 +116,7 @@ class EntitlementTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200, response.get_json())
 
-    def test_landing_shares_workspace_theme_and_admin_console_has_three_sections(self):
+    def test_landing_shares_workspace_theme_and_admin_sections_match_navigation(self):
         landing = self.client.get("/").get_data(as_text=True)
         page = BeautifulSoup(landing, "html.parser")
         self.assertNotIn("免费体验", landing)
@@ -126,10 +132,15 @@ class EntitlementTests(unittest.TestCase):
         workspace = BeautifulSoup(app, "html.parser")
         self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/base.css"]'))
         self.assertIsNotNone(workspace.select_one('a#homeLink[href="/"]'))
-        console = app + self.client.get("/static/inventory.js").get_data(as_text=True)
-        self.assertEqual(console.count('data-section="'), 3)
+        script = self.inventory_script()
+        sections = [tab["data-section"] for tab in workspace.select("#adminNav [data-section]")]
+        self.assertCountEqual(sections, ["overview", "users", "targets", "qq"])
+        allowed = re.search(r"\badminSections\s*=\s*\[([^\]]*)\]", script)
+        self.assertIsNotNone(allowed)
+        self.assertCountEqual(re.findall(r"""['"]([^'"]+)['"]""", allowed[1]), sections)
+
+        console = app + script
         self.assertNotIn('id="adminCodesTab"', console)
-        self.assertIn("['overview','users','targets']", console)
         self.assertIn('id="adminUserSearch"', console)
         self.assertIn("api/admin/activation-codes", console)
         self.assertIn('id="createUserForm"', console)
@@ -142,9 +153,32 @@ class EntitlementTests(unittest.TestCase):
         self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/inventory.css"]'))
         self.assertIsNotNone(workspace.select_one('link[rel="stylesheet"][href="/static/ui/system.css"]'))
 
+    def test_qq_entry_and_settings_require_named_super_admin(self):
+        with self.app.app_context():
+            admin = User.query.filter_by(username="cs2inventory_admin").one()
+            db.session.add(User(
+                username="other_admin", role="admin", account_kind="internal",
+                plan="permanent", password_hash=admin.password_hash,
+            ))
+            db.session.commit()
+
+        for username, role, can_manage_qq in (
+            ("cs2inventory_admin", "admin", True),
+            ("other_admin", "admin", False),
+            ("cs2inventory_user", "user", False),
+        ):
+            with self.subTest(username=username):
+                self.login(username)
+                user = self.client.get("/api/bootstrap").get_json()["user"]
+                self.assertEqual((user["username"], user["role"]), (username, role))
+                # 管理菜单和管理页签都使用登录后的这项权限决定是否显示 QQ 入口。
+                self.assertIs(user["can_view_inventory_diagnostics"], can_manage_qq)
+                settings = self.client.get("/api/admin/qq")
+                self.assertEqual(settings.status_code, 200 if can_manage_qq else 403)
+
     def test_three_state_theme_is_shared_early_and_system_aware(self):
         landing = self.client.get("/").get_data(as_text=True)
-        console = self.client.get("/app").get_data(as_text=True) + self.client.get("/static/inventory.js").get_data(as_text=True)
+        console = self.client.get("/app").get_data(as_text=True) + self.inventory_script()
         theme_response = self.client.get("/static/theme.js")
 
         self.assertEqual(theme_response.status_code, 200)
@@ -238,7 +272,7 @@ class EntitlementTests(unittest.TestCase):
         self.assertIn("Cookie", returning.vary)
 
     def test_detail_back_url_has_no_slash_404(self):
-        console = self.client.get("/app").get_data(as_text=True) + self.client.get("/static/inventory.js").get_data(as_text=True)
+        console = self.client.get("/app").get_data(as_text=True) + self.inventory_script()
         self.assertIn("value.startsWith('?')?`app${value}`:`app/${value}`", console)
         self.assertEqual(self.client.get("/app/").status_code, 200)
         self.assertEqual(self.client.get("/app/monitors/999/").status_code, 200)
