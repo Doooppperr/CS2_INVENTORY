@@ -362,6 +362,21 @@ class QQDeliveryTests(unittest.TestCase):
         self.assertEqual((row.status, row.error), ("failed", "本群未开启主动消息"))
         self.assertIsNone(self.group.can_send)
 
+    def test_permission_denial_clears_stale_permission_during_group_rename(self):
+        def reject(app_id, secret, openid, content):
+            with self.app.app_context():
+                QQGroup.query.filter_by(openid=openid).one().name = "新群名"
+                db.session.commit()
+            raise MockQQError("本群未开启主动消息", code=40034105)
+
+        self.group.can_send = True
+        self.send.side_effect = reject
+        row = delivery.enqueue_test(self.group)
+        db.session.commit()
+        self.assertTrue(delivery.dispatch_once())
+        self.assertEqual((row.status, self.group.name), ("failed", "新群名"))
+        self.assertIsNone(self.group.can_send)
+
     def test_network_error_keeps_confirmed_permission(self):
         self.group.can_send = True
         self.send.side_effect = MockQQError("无法连接 QQ 服务", retryable=True)

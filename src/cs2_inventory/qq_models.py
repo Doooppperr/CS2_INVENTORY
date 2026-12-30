@@ -46,7 +46,8 @@ class QQGroup(db.Model):
     notify_removed = db.Column(db.Boolean, nullable=False, default=True)
     notify_protected = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+    # 创建后仅由本群主动消息权限事件更新时间，改名等设置不影响投递结果回写。
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 class QQSubscription(db.Model):
